@@ -111,6 +111,7 @@ export const AiProviderSDKEnum = {
   Azure: 'azure',
   AzureAI: 'azureai',
   Bedrock: 'bedrock',
+  ClaudeCli: 'claude-cli',
   Cloudflare: 'cloudflare',
   ComfyUI: 'comfyui',
   Google: 'google',
@@ -127,6 +128,7 @@ export type AiProviderSDKType = (typeof AiProviderSDKEnum)[keyof typeof AiProvid
 
 const AiProviderSdkTypes = [
   'anthropic',
+  'claude-cli',
   'comfyui',
   'openai',
   'ollama',

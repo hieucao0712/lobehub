@@ -66,6 +66,14 @@ export { LobeGoogleAI } from './providers/google';
 export * from './providers/google/modelId';
 export { LobeGroq } from './providers/groq';
 export { LobeKimiCodingPlanAI } from './providers/kimiCodingPlan';
+export type {
+  ClaudeCliExecutor,
+  ClaudeCliImageBlock,
+  ClaudeCliRequest,
+  ClaudeCliResult,
+  ClaudeCliUsage,
+} from './providers/claudeCli';
+export { CLAUDE_CLI_PROVIDER, LobeClaudeCliAI } from './providers/claudeCli';
 export { LobeLobeBaseAI } from './providers/lobebase';
 export { LobeHubAI } from './providers/lobehub';
 export { LobeLongCatAI } from './providers/longcat';
