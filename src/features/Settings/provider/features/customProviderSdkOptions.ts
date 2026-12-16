@@ -1,3 +1,5 @@
+import { CLAUDE_CLI_ENABLED } from 'model-bank';
+
 import { type AiProviderSDKType } from '@/types/aiProvider';
 
 export const CUSTOM_PROVIDER_SDK_OPTIONS = [
@@ -10,5 +12,7 @@ export const CUSTOM_PROVIDER_SDK_OPTIONS = [
   { label: 'Volcengine', value: 'volcengine' },
   { label: 'Ollama', value: 'ollama' },
   { label: 'New API', value: 'router' },
-  { label: 'Claude Code CLI (device)', value: 'claude-cli' },
+  ...(CLAUDE_CLI_ENABLED
+    ? [{ label: 'Claude Code CLI (device)', value: 'claude-cli' as const }]
+    : []),
 ] satisfies { label: string; value: AiProviderSDKType }[];

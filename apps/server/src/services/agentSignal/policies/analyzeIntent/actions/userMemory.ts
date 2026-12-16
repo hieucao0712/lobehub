@@ -221,7 +221,7 @@ export const runMemoryActionAgent = async (
     const userModel = options.userModel ?? new UserModel(options.db, options.userId);
     const settings = await userModel.getUserSettings();
     const memorySettings = settings?.memory as { enabled?: boolean } | undefined;
-    memoryEnabled = memorySettings?.enabled !== false;
+    memoryEnabled = memorySettings?.enabled === true;
   }
 
   if (!memoryEnabled) {

@@ -126,6 +126,8 @@ export const AiProviderSDKEnum = {
 
 export type AiProviderSDKType = (typeof AiProviderSDKEnum)[keyof typeof AiProviderSDKEnum];
 
+export const CLAUDE_CLI_ENABLED = false;
+
 const AiProviderSdkTypes = [
   'anthropic',
   'claude-cli',
