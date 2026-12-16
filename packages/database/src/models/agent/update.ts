@@ -1,5 +1,5 @@
 import { BUILTIN_AGENT_SLUGS } from '@lobechat/builtin-agents';
-import { INBOX_SESSION_ID, isHeterogeneousAgentModelId } from '@lobechat/const';
+// import { INBOX_SESSION_ID, isHeterogeneousAgentModelId } from '@lobechat/const';
 import { applyWorkingDirByDevicePatch, isPlatformAgentSlug } from '@lobechat/types';
 import { toRecord } from '@lobechat/utils/object';
 import { TRPCError } from '@trpc/server';
@@ -379,16 +379,16 @@ export const updateConfig = async (
   // reroutes the whole chat surface through the device gateway and breaks it with
   // GATEWAY_NOT_CONFIGURED, so sanitize both at this write chokepoint regardless
   // of caller (mirrors AGENT_BUILDER_PROTECTED_FIELDS).
-  if (agent.slug === INBOX_SESSION_ID) {
-    if (mergedValue.agencyConfig?.heterogeneousProvider) {
-      delete mergedValue.agencyConfig.heterogeneousProvider;
-      touchedColumns.add('agencyConfig');
-    }
-    if (isHeterogeneousAgentModelId(mergedValue.model)) {
-      mergedValue.model = null;
-      touchedColumns.add('model');
-    }
-  }
+  // if (agent.slug === INBOX_SESSION_ID) {
+  //   if (mergedValue.agencyConfig?.heterogeneousProvider) {
+  //     delete mergedValue.agencyConfig.heterogeneousProvider;
+  //     touchedColumns.add('agencyConfig');
+  //   }
+  //   if (isHeterogeneousAgentModelId(mergedValue.model)) {
+  //     mergedValue.model = null;
+  //     touchedColumns.add('model');
+  //   }
+  // }
 
   // A character sheet is authored as a whole: the studio reads the current
   // profile and writes the version it wants. Deep-merging it would make a
