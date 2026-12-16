@@ -1,8 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { DEFAULT_SYSTEM_AGENT_CONFIG } from '@lobechat/const';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resolveSystemAgentModelConfig } from './modelConfig';
 
+const { appEnvMock } = vi.hoisted(() => ({
+  appEnvMock: { SYSTEM_AGENT: '' as string | undefined },
+}));
+
+vi.mock('@/envs/app', () => ({ appEnv: appEnvMock }));
+
 describe('resolveSystemAgentModelConfig', () => {
+  beforeEach(() => {
+    appEnvMock.SYSTEM_AGENT = '';
+  });
+
   it('should keep a configured LobeHub chat model', async () => {
     const result = await resolveSystemAgentModelConfig({
       taskConfig: {
@@ -49,5 +60,30 @@ describe('resolveSystemAgentModelConfig', () => {
     });
 
     expect(result).toEqual({ model: 'private-model', provider: 'openai-compatible' });
+  });
+
+  it('should ignore disabled claudecli config and fall back to SYSTEM_AGENT or defaults', async () => {
+    appEnvMock.SYSTEM_AGENT = 'goal=aihubmix/claude-haiku-5-5';
+
+    await expect(
+      resolveSystemAgentModelConfig({
+        taskConfig: {
+          model: 'claude-cli-sonnet',
+          provider: 'claudecli',
+        },
+        taskKey: 'goal',
+      }),
+    ).resolves.toEqual({ model: 'claude-haiku-5-5', provider: 'aihubmix' });
+
+    appEnvMock.SYSTEM_AGENT = '';
+    await expect(
+      resolveSystemAgentModelConfig({
+        taskConfig: {
+          model: 'claude-cli-sonnet',
+          provider: 'claudecli',
+        },
+        taskKey: 'goal',
+      }),
+    ).resolves.toEqual(DEFAULT_SYSTEM_AGENT_CONFIG.goal);
   });
 });

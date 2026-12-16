@@ -8,6 +8,7 @@ import {
 } from '@lobechat/business-const';
 import type { SystemAgentItem, UserSystemAgentConfig } from '@lobechat/types';
 import { EXTERNAL_AGENT_TYPES, LOCAL_HETEROGENEOUS_AGENT_TYPES } from '@lobechat/types';
+import { isDisabledClaudeCliRef } from 'model-bank/aiProvider';
 
 import { AgentModel } from '@/database/models/agent';
 import { UserModel } from '@/database/models/user';
@@ -75,7 +76,12 @@ export const VERIFY_PLAN_MODEL_CONFIG: VerifyModelConfig = {
 const isUsableVerifyModelConfig = (
   config?: { model?: string | null; provider?: string | null } | null,
 ): config is VerifyModelConfig =>
-  Boolean(config?.model && config?.provider && !isHeterogeneousVerifyProvider(config.provider));
+  Boolean(
+    config?.model &&
+      config?.provider &&
+      !isHeterogeneousVerifyProvider(config.provider) &&
+      !isDisabledClaudeCliRef(config),
+  );
 
 /**
  * The fallback model used by Verify's LobeHub LLM calls when neither a pinned

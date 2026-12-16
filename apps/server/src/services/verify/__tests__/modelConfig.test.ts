@@ -168,6 +168,21 @@ describe('resolveVerifyModelConfig', () => {
       }),
     ).resolves.toEqual({ model: 'glm-5.3', provider: 'zhipu' });
   });
+
+  it('skips disabled claudecli configs on both verifier agent and user verify service', async () => {
+    getAgentModelConfigMock.mockResolvedValueOnce({
+      model: 'claude-cli-sonnet',
+      provider: 'claudecli',
+    });
+    getUserSettingsMock.mockResolvedValue({
+      systemAgent: { verify: { model: 'claude-cli-sonnet', provider: 'claudecli' } },
+    });
+    appEnvMock.SYSTEM_AGENT = 'verify=google/gemini-3.8-flash';
+
+    await expect(
+      resolveVerifyModelConfig(db, 'u', { verifierAgentId: 'agt-verifier' }),
+    ).resolves.toEqual({ model: 'gemini-3.8-flash', provider: 'google' });
+  });
 });
 
 describe('VERIFY_FALLBACK_MODEL_CONFIG', () => {

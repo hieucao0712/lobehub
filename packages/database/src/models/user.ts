@@ -24,6 +24,7 @@ import { mergeNotificationSettings } from '@lobechat/utils/mergeNotificationSett
 import { TRPCError } from '@trpc/server';
 import dayjs from 'dayjs';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, max, or, sql } from 'drizzle-orm';
+import { sanitizeDisabledClaudeCliSystemAgent } from 'model-bank/aiProvider';
 import type { PartialDeep } from 'type-fest';
 
 import { merge } from '@/utils/merge';
@@ -219,7 +220,7 @@ export class UserModel {
       market: state.settingsMarket || undefined,
       memory: state.settingsMemory || {},
       notification: state.settingsNotification || {},
-      systemAgent: state.settingsSystemAgent || {},
+      systemAgent: sanitizeDisabledClaudeCliSystemAgent(state.settingsSystemAgent || {}),
       tool: state.settingsTool || {},
       tts: state.settingsTTS || {},
     };
@@ -253,7 +254,15 @@ export class UserModel {
   };
 
   getUserSettings = async () => {
-    return this.db.query.userSettings.findFirst({ where: eq(userSettings.id, this.userId) });
+    const settings = await this.db.query.userSettings.findFirst({
+      where: eq(userSettings.id, this.userId),
+    });
+    if (!settings?.systemAgent) return settings;
+
+    return {
+      ...settings,
+      systemAgent: sanitizeDisabledClaudeCliSystemAgent(settings.systemAgent),
+    };
   };
 
   getUserPreference = async (): Promise<UserPreference | undefined> => {

@@ -128,6 +128,68 @@ export type AiProviderSDKType = (typeof AiProviderSDKEnum)[keyof typeof AiProvid
 
 export const CLAUDE_CLI_ENABLED = false;
 
+/**
+ * Returns true when `CLAUDE_CLI_ENABLED` is false and the given model/provider
+ * reference still points to the disabled Claude CLI provider (`claudecli`,
+ * `claude-cli`, or a `claude-cli-*` model id).
+ */
+export const isDisabledClaudeCliRef = (
+  ref?: { model?: string | null; provider?: string | null } | null,
+): boolean => {
+  if (CLAUDE_CLI_ENABLED || !ref) return false;
+  const provider = ref.provider?.trim();
+  const model = ref.model?.trim();
+
+  return (
+    provider === 'claudecli' ||
+    provider === 'claude-cli' ||
+    Boolean(model && model.startsWith('claude-cli-'))
+  );
+};
+
+/**
+ * Strips disabled Claude CLI model/provider pins from a `systemAgent` config
+ * without mutating the input or discarding non-model flags such as `enabled`.
+ */
+export const sanitizeDisabledClaudeCliSystemAgent = <T extends Record<string, any> | undefined>(
+  systemAgent: T,
+): T => {
+  if (CLAUDE_CLI_ENABLED || !systemAgent || typeof systemAgent !== 'object') return systemAgent;
+
+  let changed = false;
+  const next: Record<string, any> = { ...systemAgent };
+
+  for (const [key, value] of Object.entries(next)) {
+    if (key === 'tiers' && value && typeof value === 'object') {
+      let tiersChanged = false;
+      const nextTiers: Record<string, any> = { ...value };
+      for (const [tierKey, tierValue] of Object.entries(nextTiers)) {
+        if (tierValue && typeof tierValue === 'object' && isDisabledClaudeCliRef(tierValue)) {
+          delete nextTiers[tierKey];
+          tiersChanged = true;
+        }
+      }
+      if (tiersChanged) {
+        if (Object.keys(nextTiers).length > 0) next.tiers = nextTiers;
+        else delete next.tiers;
+        changed = true;
+      }
+      continue;
+    }
+
+    if (value && typeof value === 'object' && isDisabledClaudeCliRef(value)) {
+      const cleaned = { ...value };
+      delete cleaned.model;
+      delete cleaned.provider;
+      if (Object.keys(cleaned).length > 0) next[key] = cleaned;
+      else delete next[key];
+      changed = true;
+    }
+  }
+
+  return (changed ? next : systemAgent) as T;
+};
+
 const AiProviderSdkTypes = [
   'anthropic',
   'claude-cli',

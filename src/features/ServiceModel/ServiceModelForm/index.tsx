@@ -7,6 +7,7 @@ import { Form, type FormGroupItem, useForm } from '@lobehub/ui/form';
 import * as stylex from '@stylexjs/stylex';
 import isEqual from 'fast-deep-equal';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { isDisabledClaudeCliRef } from 'model-bank/aiProvider';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
@@ -168,7 +169,9 @@ const ServiceModelForm = ({ scope = 'personal' }: ServiceModelFormProps) => {
   }));
 
   const pinnedDefaultAgent: ModelRef | undefined =
-    storedDefaultAgent?.config?.model && storedDefaultAgent.config.provider
+    storedDefaultAgent?.config?.model &&
+    storedDefaultAgent.config.provider &&
+    !isDisabledClaudeCliRef(storedDefaultAgent.config)
       ? { model: storedDefaultAgent.config.model, provider: storedDefaultAgent.config.provider }
       : undefined;
 

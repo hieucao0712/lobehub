@@ -247,4 +247,21 @@ describe('channel decision settings', () => {
     expect(restored.channelRouting).toEqual({ enabled: true });
     expect(resolveSlotState(restored, defaults, 'channelRouting').kind).toBe('follow');
   });
+
+  it('ignores stale disabled claudecli pins and lets tiers write through', () => {
+    const legacy: StoredSystemAgent = {
+      goal: { model: 'claude-cli-sonnet', provider: 'claudecli' },
+      topic: { model: 'claude-cli-haiku', provider: 'claudecli' },
+    };
+
+    expect(resolveSlotState(legacy, defaults, 'goal')).toEqual({
+      kind: 'follow',
+      tier: 'main',
+      value: { model: defaults.goal.model, provider: defaults.goal.provider },
+    });
+
+    const updated = applyTierChoice(legacy, 'main', OTHER);
+    expect(updated.goal).toEqual(OTHER);
+    expect(updated.topic).toBeUndefined();
+  });
 });

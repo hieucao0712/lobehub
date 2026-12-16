@@ -32,4 +32,17 @@ describe('resolveGoalModelConfig', () => {
     expect(getUserSettings).toHaveBeenCalled();
     expect(resolved).toMatchObject({ model: 'system-goal', provider: 'system-provider' });
   });
+
+  it('ignores a disabled claudecli goal config and falls back to system goal', async () => {
+    getUserSettings.mockResolvedValue({
+      systemAgent: { goal: { model: 'claude-haiku-5-5', provider: 'aihubmix' } },
+    });
+
+    await expect(
+      resolveGoalModelConfig({} as never, 'user-1', {
+        model: 'claude-cli-sonnet',
+        provider: 'claudecli',
+      }),
+    ).resolves.toEqual({ model: 'claude-haiku-5-5', provider: 'aihubmix' });
+  });
 });
