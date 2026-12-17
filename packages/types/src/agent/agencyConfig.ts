@@ -288,6 +288,14 @@ export const getHeterogeneousTaskModelProvider = (
   return resolveHeterogeneousProviderTopicModel(config)?.provider || null;
 };
 
+// Legacy topics may retain a Claude model after their provider was stamped as Codex.
+// Keep deliberate custom models in the Driver and API bindings intact.
+const isStaleCodexModelPin = (config: HeterogeneousProviderConfig, model: string): boolean =>
+  config.type === 'codex' &&
+  config.authMode !== 'api' &&
+  /^claude-/i.test(model) &&
+  getHeteroSelectorCapability(config.type)?.model?.resolve(config) !== model;
+
 /**
  * Narrows a per-run model override (a Task's `model`/`provider`) to one the
  * external runtime can execute.
@@ -312,6 +320,7 @@ export const resolveHeterogeneousModelOverride = (
 ): HeterogeneousTopicModel | undefined => {
   const model = override.model?.trim();
   if (!model || HETEROGENEOUS_AGENT_TYPES.has(model)) return undefined;
+  if (isStaleCodexModelPin(config, model)) return undefined;
   const provider = override.provider || undefined;
 
   if (config.authMode === 'api') {
@@ -327,6 +336,7 @@ const applyTopicModelPin = (
   topicModel: HeterogeneousTopicPin | undefined,
 ): HeterogeneousProviderConfig => {
   if (!topicModel?.model) return config;
+  if (isStaleCodexModelPin(config, topicModel.model)) return config;
 
   if (config.authMode === 'api') {
     const apiConfig = config.apiConfig;

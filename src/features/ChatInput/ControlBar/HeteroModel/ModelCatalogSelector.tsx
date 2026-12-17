@@ -46,6 +46,7 @@ import { densityTokens, sidebarRow } from '@/styles/density.stylex';
 
 import { useMenuContentLifecycle } from '../useMenuContentLifecycle';
 import { getModelLabel, getModelOptionDescription } from './labels';
+import type { ModelCatalogResult } from './useModelCatalog';
 import { useModelCatalogView } from './useModelCatalogView';
 import { useTargetModelCatalog } from './useTargetModelCatalog';
 
@@ -140,14 +141,23 @@ interface ModelCatalogSelectorProps {
   variant?: 'standalone' | 'submenu';
 }
 
-export const ModelCatalogSelector = memo<ModelCatalogSelectorProps>(
+interface ModelCatalogMenuProps extends Omit<ModelCatalogSelectorProps, 'agentId' | 'type'> {
+  catalog: ModelCatalogResult & { targetReady: boolean };
+  onOpenChange: (open: boolean) => void;
+  showDefaultModel?: boolean;
+  type: string;
+}
+
+export const ModelCatalogMenu = memo<ModelCatalogMenuProps>(
   ({
-    agentId,
+    catalog,
+    onOpenChange,
     desc,
     disabled,
     model,
     onSelect,
     permissionReason,
+    showDefaultModel = false,
     type,
     variant = 'standalone',
   }) => {
@@ -156,7 +166,7 @@ export const ModelCatalogSelector = memo<ModelCatalogSelectorProps>(
     const [search, setSearch] = useState('');
     const {
       deferSelection: handleSelect,
-      handleOpenChange,
+      handleOpenChange: updateOpen,
       handleOpenChangeComplete: completeOpenChange,
       open,
     } = useMenuContentLifecycle(onSelect);
@@ -164,11 +174,11 @@ export const ModelCatalogSelector = memo<ModelCatalogSelectorProps>(
       model && model !== HETEROGENEOUS_AGENT_DEFAULT_SELECTION
         ? model
         : HETEROGENEOUS_AGENT_DEFAULT_SELECTION;
-    const { data, error, isLoading, isValidating, mutate, targetReady } = useTargetModelCatalog({
-      agentId,
-      open,
-      type,
-    });
+    const { data, error, isLoading, isValidating, mutate, targetReady } = catalog;
+    const handleOpenChange = (nextOpen: boolean) => {
+      updateOpen(nextOpen);
+      onOpenChange(nextOpen);
+    };
 
     const { groups, rows, selectedIsStale } = useModelCatalogView({
       currentModel,
@@ -179,9 +189,13 @@ export const ModelCatalogSelector = memo<ModelCatalogSelectorProps>(
 
     // The persisted id can be an opaque tuple (DeepSeek Harness). Show the
     // catalog label when it is loaded, otherwise derive a readable name.
+    const defaultModel = showDefaultModel ? data?.models.find((item) => item.isDefault) : undefined;
+    const defaultLabel = defaultModel
+      ? `${t('heteroAgent.modelSelector.default')} (${defaultModel.label || getModelLabel(defaultModel.id, defaultModel.id)})`
+      : t('heteroAgent.modelSelector.default');
     const triggerModelLabel =
       currentModel === HETEROGENEOUS_AGENT_DEFAULT_SELECTION
-        ? t('heteroAgent.modelSelector.default')
+        ? defaultLabel
         : (data?.models.find((item) => item.id === currentModel)?.label ??
           getModelLabel(currentModel, t('heteroAgent.modelSelector.default')));
 
@@ -247,9 +261,7 @@ export const ModelCatalogSelector = memo<ModelCatalogSelectorProps>(
           >
             <DropdownMenuItemContent>
               <DropdownMenuItemLabelGroup>
-                <DropdownMenuItemLabel>
-                  {t('heteroAgent.modelSelector.default')}
-                </DropdownMenuItemLabel>
+                <DropdownMenuItemLabel>{defaultLabel}</DropdownMenuItemLabel>
                 <DropdownMenuItemDesc>
                   {t('heteroAgent.cliModel.defaultDesc', { name: agentName })}
                 </DropdownMenuItemDesc>
@@ -391,4 +403,10 @@ export const ModelCatalogSelector = memo<ModelCatalogSelectorProps>(
   },
 );
 
-ModelCatalogSelector.displayName = 'ModelCatalogSelector';
+ModelCatalogMenu.displayName = 'ModelCatalogMenu';
+
+export const ModelCatalogSelector = ({ agentId, type, ...props }: ModelCatalogSelectorProps) => {
+  const [open, setOpen] = useState(false);
+  const catalog = useTargetModelCatalog({ agentId, open, type });
+  return <ModelCatalogMenu {...props} catalog={catalog} type={type} onOpenChange={setOpen} />;
+};

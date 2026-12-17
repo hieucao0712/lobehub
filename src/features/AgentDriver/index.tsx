@@ -110,6 +110,7 @@ const AgentDriverSelect = memo<AgentDriverSelectProps>(({ agentId, canEdit }) =>
         const before = agentSelectors.getAgentConfigById(agentId)(useAgentStore.getState());
         const previous = {
           heterogeneousProvider: before?.agencyConfig?.heterogeneousProvider,
+          model: before?.model,
           provider: before?.provider,
         };
 

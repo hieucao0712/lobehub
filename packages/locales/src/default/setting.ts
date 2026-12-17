@@ -6114,7 +6114,7 @@ When I am ___, I need ___
   'serviceModel.driver.configure': 'Configure local CLI driver',
   'serviceModel.driver.edit': 'Edit',
   'serviceModel.driver.command': 'Command',
-  'serviceModel.driver.model': 'Model (empty uses the CLI default)',
+  'serviceModel.driver.model': 'Model',
   'serviceModel.driver.arguments': 'Arguments (one per line)',
   'serviceModel.driver.environment': 'Environment variables',
   'serviceModel.driver.directory': 'Working directory (empty uses the device default)',

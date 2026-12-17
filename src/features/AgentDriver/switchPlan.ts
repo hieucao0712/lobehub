@@ -140,6 +140,7 @@ export const planDriverSwitch = ({
       }
     : {
         agencyConfig: { heterogeneousProvider: { command: target.command, type: target.type } },
+        model: target.type,
         provider: target.type,
       }) as unknown as PartialDeep<LobeAgentConfig>;
 
@@ -157,13 +158,16 @@ export const planDriverSwitch = ({
  */
 export const planDriverRollback = ({
   heterogeneousProvider,
+  model,
   provider,
 }: {
   heterogeneousProvider: unknown;
+  model?: string;
   provider?: string;
 }): PartialDeep<LobeAgentConfig> =>
   ({
     agencyConfig: { heterogeneousProvider },
+    ...(model === undefined ? {} : { model }),
     provider,
   }) as unknown as PartialDeep<LobeAgentConfig>;
 
@@ -203,7 +207,7 @@ export const runDriverSwitch = async ({
 }: {
   agentId: string;
   plan: PartialDeep<LobeAgentConfig>[];
-  previous: { heterogeneousProvider: unknown; provider?: string };
+  previous: { heterogeneousProvider: unknown; model?: string; provider?: string };
   write: DriverConfigWriter;
 }): Promise<'failed' | 'superseded' | 'switched'> => {
   try {

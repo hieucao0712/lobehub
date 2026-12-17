@@ -1805,7 +1805,7 @@
   "serviceModel.driver.edit": "编辑",
   "serviceModel.driver.environment": "环境变量",
   "serviceModel.driver.existingAgent": "使用现有助理",
-  "serviceModel.driver.model": "模型（留空使用 CLI 默认值）",
+  "serviceModel.driver.model": "模型",
   "serviceModel.off": "不启用",
   "serviceModel.systemRecommended": "系统推荐",
   "serviceModel.tier.embedding.desc": "将记忆转为向量，供语义检索使用。不影响文件和知识库（由环境变量 DEFAULT_FILES_CONFIG 配置）",

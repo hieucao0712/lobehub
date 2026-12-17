@@ -18,6 +18,7 @@ import { CONNECTABLE_PROVIDERS } from '@/features/ConnectAgent/providers';
 import { useUserStore } from '@/store/user';
 
 import type { ModelRef } from '../serviceModelState';
+import { ServiceDriverModelSelect } from './ServiceDriverModelSelect';
 import type { ModelKind } from './useModelCatalog';
 
 const ServiceDriverEditor = ({
@@ -83,9 +84,10 @@ const ServiceDriverEditor = ({
       )}
       {field(
         t('serviceModel.driver.model'),
-        <Input
-          value={driver.model || ''}
-          onChange={(event) => patch({ model: event.target.value })}
+        <ServiceDriverModelSelect
+          config={{ ...config, workingDirectory: cwd.trim() || undefined }}
+          key={driver.type}
+          onChange={patch}
         />,
       )}
       {field(

@@ -52,6 +52,7 @@ describe('planDriverSwitch', () => {
     expect(plan).toEqual([
       {
         agencyConfig: { heterogeneousProvider: { command: 'claude', type: 'claude-code' } },
+        model: 'claude-code',
         provider: 'claude-code',
       },
     ]);
@@ -66,7 +67,7 @@ describe('planDriverSwitch', () => {
 
     expect(plan).toHaveLength(2);
     expect(plan[0]).toEqual({ agencyConfig: { heterogeneousProvider: null } });
-    expect(plan[1]).toMatchObject({ provider: 'codex' });
+    expect(plan[1]).toMatchObject({ model: 'codex', provider: 'codex' });
   });
 
   it('pins an external agent to its device and names which one runs', () => {
@@ -120,6 +121,16 @@ describe('planDriverSwitch', () => {
 });
 
 describe('planDriverRollback', () => {
+  it('restores the previous model when a driver switch fails', () => {
+    expect(
+      planDriverRollback({
+        heterogeneousProvider: { type: 'claude-code' },
+        model: 'claude-haiku-5-5',
+        provider: 'claude-code',
+      }),
+    ).toMatchObject({ model: 'claude-haiku-5-5', provider: 'claude-code' });
+  });
+
   it('writes the previous provider block and its stamp back', () => {
     const previous = { command: 'claude', env: { A: '1' }, type: 'claude-code' };
 
