@@ -7,7 +7,6 @@ import type { SearchMemoryResult } from '@lobechat/types';
 import { searchMemorySchema } from '@lobechat/types';
 import { z } from 'zod';
 
-import { UserModel } from '@/database/models/user';
 import type { UserMemoryModel } from '@/database/models/userMemory';
 import {
   normalizeUserMemorySearchQueries,
@@ -112,10 +111,6 @@ export const searchRouter = router({
       }
 
       try {
-        const userSettings = await new UserModel(ctx.serverDB, ctx.userId).getUserSettings();
-        const memorySettings = userSettings?.memory as { enabled?: boolean } | undefined;
-        if (memorySettings?.enabled !== true) return EMPTY_SEARCH_RESULT;
-
         // Get concatenated user messages for this topic
         const userMemoryTopicRepo = new UserMemoryTopicRepository(
           ctx.serverDB,

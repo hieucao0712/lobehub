@@ -1,6 +1,6 @@
 import  { type UserMemorySettings } from '@lobechat/types';
 
 export const DEFAULT_MEMORY_SETTINGS: UserMemorySettings = {
-  enabled: false,
+  enabled: true,
   effort: 'medium',
 };

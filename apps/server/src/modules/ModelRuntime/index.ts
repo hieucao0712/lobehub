@@ -30,7 +30,7 @@ import {
 } from '@lobechat/types';
 import { safeParseJSON } from '@lobechat/utils';
 import type { AiFullModelCard } from 'model-bank';
-import { CLAUDE_CLI_ENABLED, isAiModelVisible, ModelProvider } from 'model-bank';
+import { isAiModelVisible, ModelProvider } from 'model-bank';
 import { AiProviderBaseURLSchema } from 'model-bank/aiProvider';
 import { getDefaultModelProviderList } from 'model-bank/modelProviders';
 
@@ -590,12 +590,6 @@ export const initModelRuntimeFromDB = async (
   const runtimeProvider = resolveRuntimeProvider(provider, sdkType);
 
   if (runtimeProvider === CLAUDE_CLI_PROVIDER) {
-    if (!CLAUDE_CLI_ENABLED) {
-      throw AgentRuntimeError.createError(AgentRuntimeErrorType.ProviderBizError, {
-        message: 'The Claude CLI provider is disabled',
-        provider,
-      });
-    }
     const cliHooks = mergeModelRuntimeHooks(
       getBusinessModelRuntimeHooks(userId, provider, workspaceId),
       createLLMGenerationTracingHook(userId, provider, workspaceId),

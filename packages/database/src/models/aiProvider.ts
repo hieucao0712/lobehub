@@ -5,9 +5,9 @@ import type {
   CreateAiProviderParams,
   UpdateAiProviderConfigParams,
 } from '@lobechat/types';
-import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { isEmpty } from 'es-toolkit/compat';
-import { CLAUDE_CLI_ENABLED, ModelProvider } from 'model-bank';
+import { ModelProvider } from 'model-bank';
 import { getDefaultModelProviderList } from 'model-bank/modelProviders';
 
 import { merge } from '@/utils/merge';
@@ -110,14 +110,7 @@ export class AiProviderModel {
         source: aiProviders.source,
       })
       .from(aiProviders)
-      .where(
-        CLAUDE_CLI_ENABLED
-          ? this.scopeWhere()
-          : and(
-              this.scopeWhere(),
-              sql`coalesce(${aiProviders.settings}->>'sdkType', '') <> 'claude-cli'`,
-            ),
-      )
+      .where(this.scopeWhere())
       .orderBy(asc(aiProviders.sort), desc(aiProviders.updatedAt));
 
     return result as AiProviderListItem[];
