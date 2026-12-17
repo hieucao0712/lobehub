@@ -56,6 +56,7 @@ const getActiveBillboard = async (): Promise<GlobalBillboard | null> => {
 };
 
 export const configRouter = router({
+  getSupportAgentStatus: publicProcedure.query(async () => null),
   getDefaultAgentConfig: publicProcedure.query(async () => {
     return getServerDefaultAgentConfig();
   }),
