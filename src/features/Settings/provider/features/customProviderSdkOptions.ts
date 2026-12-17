@@ -10,5 +10,4 @@ export const CUSTOM_PROVIDER_SDK_OPTIONS = [
   { label: 'Volcengine', value: 'volcengine' },
   { label: 'Ollama', value: 'ollama' },
   { label: 'New API', value: 'router' },
-  { label: 'Claude Code CLI (device)', value: 'claude-cli' },
 ] satisfies { label: string; value: AiProviderSDKType }[];

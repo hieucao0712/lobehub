@@ -4,8 +4,6 @@ import { SERVER_DEFAULT_HETEROGENEOUS_AGENT_TYPES } from '@lobechat/heterogeneou
 import {
   AgentRuntimeError,
   AgentRuntimeErrorType,
-  CLAUDE_CLI_PROVIDER,
-  LobeClaudeCliAI,
   mergeModelRuntimeHooks,
   ModelRuntime,
   type ModelRuntimeHooks,
@@ -43,7 +41,6 @@ import { createLLMGenerationTracingHook } from '@/server/services/llmGenerationT
 import { ensureFreshOAuthToken } from '@/server/services/oauthDeviceFlow/refresh';
 
 import { KeyVaultsGateKeeper } from '../KeyVaultsEncrypt';
-import { createClaudeCliDeviceExecutor } from './claudeCliDevice';
 import apiKeyManager from './apiKeyManager';
 import { sharpInlineImageNormalizer } from './inlineImageNormalizer';
 import { createUserEndpointGuardedRuntime } from './userEndpointGuard';
@@ -588,20 +585,6 @@ export const initModelRuntimeFromDB = async (
   // For custom providers, use sdkType from settings (defaults to 'openai')
   const sdkType = providerConfig?.settings?.sdkType;
   const runtimeProvider = resolveRuntimeProvider(provider, sdkType);
-
-  if (runtimeProvider === CLAUDE_CLI_PROVIDER) {
-    const cliHooks = mergeModelRuntimeHooks(
-      getBusinessModelRuntimeHooks(userId, provider, workspaceId),
-      createLLMGenerationTracingHook(userId, provider, workspaceId),
-    );
-    return new ModelRuntime(
-      new LobeClaudeCliAI({
-        executor: createClaudeCliDeviceExecutor({ db, userId, workspaceId }),
-        id: provider,
-      }),
-      cliHooks,
-    );
-  }
 
   // 3. Build ClientSecretPayload from keyVaults based on runtimeProvider
   // This ensures provider-specific fields (e.g., cloudflareBaseURLOrAccountID) are included
