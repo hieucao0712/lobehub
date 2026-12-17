@@ -1,6 +1,5 @@
 import type { GoalConfig, ProviderConfig, UserSystemAgentConfig } from '@lobechat/types';
 import { TRPCError } from '@trpc/server';
-import { isDisabledClaudeCliRef } from 'model-bank/aiProvider';
 
 import { UserModel } from '@/database/models/user';
 import { AiInfraRepos } from '@/database/repositories/aiInfra';
@@ -20,7 +19,7 @@ export const resolveGoalModelConfig = async (
   userId: string,
   goalConfig?: GoalConfig | null,
 ) => {
-  if (goalConfig?.model && goalConfig.provider && !isDisabledClaudeCliRef(goalConfig))
+  if (goalConfig?.model && goalConfig.provider)
     return { model: goalConfig.model, provider: goalConfig.provider };
   const settings = await new UserModel(db, userId).getUserSettings();
   const systemAgent = settings?.systemAgent as Partial<UserSystemAgentConfig> | undefined;

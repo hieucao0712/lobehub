@@ -1,5 +1,4 @@
 import { SERVICE_MODEL_TIER_SLOTS } from '@lobechat/const';
-import { isDisabledClaudeCliRef, sanitizeDisabledClaudeCliSystemAgent } from 'model-bank/aiProvider';
 import type { PartialDeep } from 'type-fest';
 
 import type {
@@ -51,9 +50,7 @@ export type SlotState =
 export type SlotChoice = { kind: 'follow' } | { kind: 'off' } | { kind: 'custom'; value: ModelRef };
 
 const toRef = (item?: Partial<SystemAgentItem> | ServiceModelTierItem): ModelRef | undefined =>
-  item?.model && item.provider && !isDisabledClaudeCliRef(item)
-    ? { model: item.model, provider: item.provider }
-    : undefined;
+  item?.model && item.provider ? { model: item.model, provider: item.provider } : undefined;
 
 export const isSameModel = (a?: ModelRef, b?: ModelRef) =>
   !!a && !!b && a.model === b.model && a.provider === b.provider;
@@ -84,8 +81,7 @@ export const resolveSlotState = (
   defaults: UserServiceModelConfig,
   slot: UserServiceModelConfigKey,
 ): SlotState => {
-  const rawStoredItem = stored?.[slot] as Partial<SystemAgentItem> | undefined;
-  const storedItem = isDisabledClaudeCliRef(rawStoredItem) ? undefined : rawStoredItem;
+  const storedItem = stored?.[slot] as Partial<SystemAgentItem> | undefined;
   const tier = tierOfSlot(slot);
 
   if (EMPTY_MODEL_OFF_SLOTS.has(slot)) {
@@ -107,7 +103,7 @@ export const resolveSlotState = (
 };
 
 const cloneStored = (stored: StoredSystemAgent | undefined): Record<string, any> =>
-  sanitizeDisabledClaudeCliSystemAgent(structuredClone((stored ?? {}) as Record<string, any>));
+  structuredClone((stored ?? {}) as Record<string, any>);
 
 const clearPin = (next: Record<string, any>, slot: string) => {
   const item = next[slot];

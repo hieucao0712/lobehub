@@ -14,7 +14,6 @@ import {
   type UserModelProviderConfig,
   type UserSettings,
 } from '@lobechat/types';
-import { sanitizeDisabledClaudeCliSystemAgent } from 'model-bank/aiProvider';
 
 import { type UserStore } from '@/store/user';
 import { merge } from '@/utils/merge';
@@ -44,10 +43,7 @@ const defaultAgentMeta = (s: UserStore) => merge(DEFAULT_AGENT_META, defaultAgen
 const exportSettings = currentSettings;
 
 const currentSystemAgent = (s: UserStore) =>
-  merge(
-    DEFAULT_SYSTEM_AGENT_CONFIG,
-    sanitizeDisabledClaudeCliSystemAgent(currentSettings(s).systemAgent),
-  );
+  merge(DEFAULT_SYSTEM_AGENT_CONFIG, currentSettings(s).systemAgent);
 
 const getHotkeyById = (id: HotkeyId) => (s: UserStore) =>
   merge(DEFAULT_HOTKEY_CONFIG, currentSettings(s).hotkey)[id];
