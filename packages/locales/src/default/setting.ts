@@ -6110,4 +6110,13 @@ When I am ___, I need ___
     "Couldn't save the label. Check your network and try again.",
   'workspace.auditLog.actions.budget.model_policy_removed': 'Model tier rule removed',
   'workspace.auditLog.actions.budget.model_policy_updated': 'Model tier rule updated',
+  'serviceModel.driver.existingAgent': 'Use an existing agent',
+  'serviceModel.driver.configure': 'Configure local CLI driver',
+  'serviceModel.driver.edit': 'Edit',
+  'serviceModel.driver.command': 'Command',
+  'serviceModel.driver.model': 'Model (empty uses the CLI default)',
+  'serviceModel.driver.arguments': 'Arguments (one per line)',
+  'serviceModel.driver.environment': 'Environment variables',
+  'serviceModel.driver.directory': 'Working directory (empty uses the device default)',
+  'serviceModel.driver.context': 'Driver context',
 };

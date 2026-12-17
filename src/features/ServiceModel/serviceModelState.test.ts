@@ -248,3 +248,42 @@ describe('channel decision settings', () => {
     expect(resolveSlotState(restored, defaults, 'channelRouting').kind).toBe('follow');
   });
 });
+
+describe('independent service model drivers', () => {
+  const driver = {
+    agencyConfig: { heterogeneousProvider: { type: 'codex' as const, command: '/custom/codex' } },
+    workingDirectory: '/work',
+  };
+  const value = {
+    model: 'local-cli-codex',
+    provider: 'local-cli:config:private',
+    driverConfig: driver,
+  };
+
+  it('stores a private driver once and writes the same reference into following slots', () => {
+    const next = applyTierChoice({}, 'flash', value);
+    expect(next.drivers?.private).toEqual(driver);
+    expect(next.tiers?.flash).toEqual({ model: value.model, provider: value.provider });
+    expect(next.topic?.provider).toBe(value.provider);
+    expect(next.topic).not.toHaveProperty('driverConfig');
+  });
+
+  it('updates a private driver without mutating the previous settings', () => {
+    const stored = applyTierChoice({}, 'flash', value);
+    const updated = applyTierChoice(stored, 'flash', {
+      ...value,
+      driverConfig: { ...driver, workingDirectory: '/other' },
+    });
+    expect(stored.drivers?.private?.workingDirectory).toBe('/work');
+    expect(updated.drivers?.private?.workingDirectory).toBe('/other');
+  });
+
+  it('stores an existing agent reference without copying its driver', () => {
+    const next = applySlotChoice({}, 'goal', {
+      kind: 'custom',
+      value: { model: 'local-cli-codex', provider: 'local-cli:agent:agent-1' },
+    });
+    expect(next.goal?.provider).toBe('local-cli:agent:agent-1');
+    expect(next.drivers).toBeUndefined();
+  });
+});

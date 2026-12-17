@@ -33,6 +33,7 @@ import {
   canDisableSlot,
   getTierItem,
   type ModelRef,
+  registerServiceDriver,
   resolveFollowModel,
   resolveSlotState,
   restoreAllSlots,
@@ -200,8 +201,15 @@ const ServiceModelForm = ({ scope = 'personal' }: ServiceModelFormProps) => {
     const config = { ...storedDefaultAgent?.config };
     delete config.model;
     delete config.provider;
-    if (choice.kind === 'custom') Object.assign(config, choice.value);
-    write('main', { defaultAgent: { ...storedDefaultAgent, config } });
+    if (choice.kind === 'custom')
+      Object.assign(config, { model: choice.value.model, provider: choice.value.provider });
+    write('main', {
+      defaultAgent: { ...storedDefaultAgent, config },
+      systemAgent: registerServiceDriver(
+        storedSystemAgent,
+        choice.kind === 'custom' ? choice.value : undefined,
+      ),
+    });
   };
 
   const writeSlotField = (slot: UserServiceModelConfigKey, patch: Partial<SystemAgentItem>) =>

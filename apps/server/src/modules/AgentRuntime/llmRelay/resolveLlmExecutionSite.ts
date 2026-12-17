@@ -1,5 +1,6 @@
 import type { AgentState } from '@lobechat/agent-runtime';
 import { BRANDING_PROVIDER } from '@lobechat/business-const';
+import { parseLocalCliProvider } from '@lobechat/heterogeneous-agents/serviceModel';
 import debug from 'debug';
 import { ModelProvider } from 'model-bank';
 import { isProviderFetchOnClient } from 'model-bank/modelProviders';
@@ -58,6 +59,7 @@ export const resolveProviderRelay = async ({
   userId,
   workspaceId,
 }: ResolveProviderRelayParams): Promise<{ runtimeProvider: string } | undefined> => {
+  if (parseLocalCliProvider(provider)) return;
   if (provider === BRANDING_PROVIDER || provider === ModelProvider.LobeHub) return;
 
   const featureFlags = await getServerFeatureFlagsStateFromRuntimeConfig(userId);

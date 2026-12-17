@@ -29,6 +29,7 @@ import {
   resolveExternalAgentCommand,
   resolveExternalAgentPresetRuntime,
 } from '@lobechat/heterogeneous-agents/scanHost';
+import { runLocalCliServiceModelTool } from '@lobechat/heterogeneous-agents/serviceModelRunner';
 import { waitForExternalAgentPid } from '@lobechat/heterogeneous-agents/startedPid';
 import { LocalSystemExecutionRuntime } from '@lobechat/tool-runtime';
 import { managedProcessEnvironment, spawnManaged } from '@lobechat/utils/managedProcess';
@@ -468,6 +469,9 @@ export default class GatewayConnectionCtr extends ControllerModule {
     if (localSystemOutput) return localSystemOutput;
 
     switch (apiName) {
+      case 'runLocalCliServiceModel': {
+        return runLocalCliServiceModelTool(args);
+      }
       // ─── Platform agent tools (openclaw / hermes) ───
       // These don't go through LocalSystemExecutionRuntime — they return raw
       // domain payloads that we envelope into BuiltinServerRuntimeOutput here.

@@ -1,9 +1,11 @@
 import { type GoogleGenAIOptions } from '@google/genai';
 import type { ServerDefaultHeterogeneousAgentType } from '@lobechat/heterogeneous-agents';
 import { SERVER_DEFAULT_HETEROGENEOUS_AGENT_TYPES } from '@lobechat/heterogeneous-agents';
+import { parseLocalCliProvider } from '@lobechat/heterogeneous-agents/serviceModel';
 import {
   AgentRuntimeError,
   AgentRuntimeErrorType,
+  LobeLocalCliAI,
   mergeModelRuntimeHooks,
   ModelRuntime,
   type ModelRuntimeHooks,
@@ -43,6 +45,7 @@ import { ensureFreshOAuthToken } from '@/server/services/oauthDeviceFlow/refresh
 import { KeyVaultsGateKeeper } from '../KeyVaultsEncrypt';
 import apiKeyManager from './apiKeyManager';
 import { sharpInlineImageNormalizer } from './inlineImageNormalizer';
+import { createLocalCliDeviceExecutor } from './localCliDevice';
 import { createUserEndpointGuardedRuntime } from './userEndpointGuard';
 
 // Server requests can re-encode oversized images instead of dropping them.
@@ -572,6 +575,16 @@ export const initModelRuntimeFromDB = async (
   provider: string,
   workspaceId?: string,
 ): Promise<ModelRuntime> => {
+  if (parseLocalCliProvider(provider)) {
+    return new ModelRuntime(
+      new LobeLocalCliAI({
+        executor: createLocalCliDeviceExecutor(db, userId, provider, workspaceId),
+        id: provider,
+      }),
+      createLLMGenerationTracingHook(userId, provider, workspaceId),
+    );
+  }
+
   // 1. Get user's provider configuration from database
   const aiProviderModel = new AiProviderModel(db, userId, workspaceId);
 

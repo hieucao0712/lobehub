@@ -1,7 +1,9 @@
 import { SERVICE_MODEL_TIER_SLOTS } from '@lobechat/const';
+import { parseLocalCliProvider } from '@lobechat/heterogeneous-agents/serviceModel';
 import type { PartialDeep } from 'type-fest';
 
 import type {
+  ServiceModelDriverConfig,
   ServiceModelTier,
   ServiceModelTierItem,
   SystemAgentItem,
@@ -14,6 +16,7 @@ import type {
 export type StoredSystemAgent = PartialDeep<UserSettings['systemAgent']>;
 
 export interface ModelRef {
+  driverConfig?: ServiceModelDriverConfig;
   model: string;
   provider: string;
 }
@@ -140,13 +143,23 @@ export interface ApplyOptions {
 
 const NO_SKIP: ReadonlySet<UserServiceModelConfigKey> = new Set();
 
+export const registerServiceDriver = (
+  stored: StoredSystemAgent | undefined,
+  value?: ModelRef,
+): StoredSystemAgent => {
+  if (!value?.driverConfig) return stored || {};
+  const target = parseLocalCliProvider(value.provider);
+  if (target?.kind !== 'config') throw new Error('Invalid service model driver reference');
+  return { ...stored, drivers: { ...stored?.drivers, [target.id]: value.driverConfig } };
+};
+
 export const applyTierChoice = (
   stored: StoredSystemAgent | undefined,
   tier: ServiceModelTier,
   value: ModelRef | undefined,
   { skipSlots = NO_SKIP }: ApplyOptions = {},
 ): StoredSystemAgent => {
-  const next = cloneStored(stored);
+  const next = cloneStored(registerServiceDriver(stored, value));
   const prevTierItem = getTierItem(stored, tier);
 
   // Slots that followed the old tier value follow the new one; pinned slots stay.
@@ -170,7 +183,9 @@ export const applySlotChoice = (
   choice: SlotChoice,
   { skipSlots = NO_SKIP }: ApplyOptions = {},
 ): StoredSystemAgent => {
-  const next = cloneStored(stored);
+  const next = cloneStored(
+    registerServiceDriver(stored, choice.kind === 'custom' ? choice.value : undefined),
+  );
   const item: Record<string, unknown> = { ...next[slot] };
 
   if (choice.kind === 'off') {
@@ -180,7 +195,8 @@ export const applySlotChoice = (
     return syncTierPins(next, skipSlots);
   }
 
-  if (choice.kind === 'custom') Object.assign(item, choice.value);
+  if (choice.kind === 'custom')
+    Object.assign(item, { model: choice.value.model, provider: choice.value.provider });
   else {
     delete item.model;
     delete item.provider;

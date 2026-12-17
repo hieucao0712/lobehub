@@ -6,5 +6,6 @@
   "./connectAgent",
   "./errors",
   "./quota",
+  "./serviceModel",
   "./textSnapshot"
 ]

@@ -4,7 +4,7 @@ import { DEFAULT_PROVIDER } from '@lobechat/business-const';
 import { DEFAULT_MODEL } from '@lobechat/const';
 import { CUSTOM_EXTERNAL_AGENT_TYPE, isExternalAgentType } from '@lobechat/heterogeneous-agents';
 import { resolveExternalAgentId } from '@lobechat/types';
-import { confirmModal, cssVar, Flexbox, Text, toast } from '@lobehub/ui';
+import { confirmModal, Flexbox, Text, toast } from '@lobehub/ui';
 import { memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -20,6 +20,7 @@ import { agentByIdSelectors, agentSelectors } from '@/store/agent/selectors';
 import { useUserStore } from '@/store/user';
 import { settingsSelectors } from '@/store/user/selectors';
 
+import { DriverGrid, DriverOptions, DriverTile } from './DriverOptions';
 import { type ExternalAgentPick, openExternalAgentPicker } from './ExternalAgentPicker';
 import {
   type DriverTarget,
@@ -36,47 +37,6 @@ interface AgentDriverSelectProps {
   /** False when the viewer may not edit this agent. */
   canEdit: boolean;
 }
-
-interface DriverTileProps {
-  disabled: boolean;
-  icon: ReactNode;
-  label: string;
-  onChoose: () => void;
-  selected: boolean;
-}
-
-/** One driver as a tile; the chosen one is outlined, and one that cannot be picked is dimmed. */
-const DriverTile = memo<DriverTileProps>(({ disabled, icon, label, onChoose, selected }) => (
-  <Flexbox
-    horizontal
-    align={'center'}
-    aria-checked={selected}
-    gap={10}
-    role={'radio'}
-    tabIndex={disabled ? -1 : 0}
-    style={{
-      background: selected ? cssVar.colorFillTertiary : 'transparent',
-      border: `1px solid ${selected ? cssVar.colorText : cssVar.colorBorderSecondary}`,
-      borderRadius: 10,
-      cursor: disabled ? 'not-allowed' : 'pointer',
-      opacity: disabled ? 0.5 : 1,
-      padding: '10px 12px',
-    }}
-    onClick={() => {
-      if (!disabled) onChoose();
-    }}
-    onKeyDown={(event) => {
-      if (event.key === 'Enter' && !disabled) onChoose();
-    }}
-  >
-    {icon}
-    <Text ellipsis style={{ fontWeight: selected ? 600 : 400 }}>
-      {label}
-    </Text>
-  </Flexbox>
-));
-
-DriverTile.displayName = 'DriverTile';
 
 /**
  * Which engine runs this agent: LobeHub Harness, where the model, tools and instruction are
@@ -195,19 +155,6 @@ const AgentDriverSelect = memo<AgentDriverSelectProps>(({ agentId, canEdit }) =>
     switchTo({ command: provider.command, kind: 'hetero', type: provider.type }, provider.title);
   };
 
-  const grid = (children: ReactNode) => (
-    <div
-      role={'radiogroup'}
-      style={{
-        display: 'grid',
-        gap: 8,
-        gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))',
-      }}
-    >
-      {children}
-    </div>
-  );
-
   const providerTile = (provider: (typeof CONNECTABLE_PROVIDERS)[number]) => (
     <DriverTile
       disabled={!canEdit}
@@ -233,25 +180,28 @@ const AgentDriverSelect = memo<AgentDriverSelectProps>(({ agentId, canEdit }) =>
     <Flexbox gap={16}>
       {group(
         t('settingAgent.driver.groupHarness'),
-        grid(
+        <DriverGrid>
           <DriverTile
             disabled={!canEdit}
             icon={<ProductLogo size={ICON_SIZE.xl} style={{ flex: 'none' }} />}
             label={harnessName}
             selected={current === HARNESS}
             onChoose={() => choose(HARNESS)}
-          />,
-        ),
+          />
+        </DriverGrid>,
       )}
       {group(
         t('settingAgent.driver.groupCli'),
-        grid(
-          CONNECTABLE_PROVIDERS.filter((p) => p.kind !== 'external').map((p) => providerTile(p)),
-        ),
+        <DriverOptions
+          disabled={!canEdit}
+          options={CONNECTABLE_PROVIDERS.filter((p) => p.kind !== 'external')}
+          value={current}
+          onChange={choose}
+        />,
       )}
       {group(
         t('settingAgent.driver.groupExternal'),
-        grid(
+        <DriverGrid>
           <>
             {CONNECTABLE_PROVIDERS.filter((p) => p.kind === 'external').map((p) => providerTile(p))}
             <DriverTile
@@ -261,8 +211,8 @@ const AgentDriverSelect = memo<AgentDriverSelectProps>(({ agentId, canEdit }) =>
               selected={current === CUSTOM_EXTERNAL_AGENT_TYPE}
               onChoose={() => choose(CUSTOM_EXTERNAL_AGENT_TYPE)}
             />
-          </>,
-        ),
+          </>
+        </DriverGrid>,
       )}
     </Flexbox>
   );

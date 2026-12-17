@@ -1,9 +1,11 @@
-import { Flexbox, Select, type SelectOptions } from '@lobehub/ui';
+import { parseLocalCliProvider } from '@lobechat/heterogeneous-agents/serviceModel';
+import { Button, Flexbox, Select, type SelectOptions } from '@lobehub/ui';
 import * as stylex from '@stylexjs/stylex';
 import { useTranslation } from 'react-i18next';
 
 import { type ModelRef } from '../serviceModelState';
 import ModelLabel from './ModelLabel';
+import { openServiceDriverEditor } from './ServiceDriverEditor';
 import { styles } from './styles';
 import { type ModelKind, toOptionValue, useModelName, useModelOptions } from './useModelCatalog';
 
@@ -54,29 +56,44 @@ const TierRow = ({ disabled, modelKind, onChange, recommended, title, value }: T
   ];
 
   return (
-    <Select
-      aria-label={title}
-      classNames={{ value: stylex.props(styles.triggerValue).className }}
-      disabled={disabled}
-      options={options}
-      style={{ width: '100%' }}
-      value={selected}
-      variant={'filled'}
-      labelRender={() => {
-        const current = value ?? recommended;
-        return (
-          <ModelLabel
-            hint={value ? undefined : systemLabel}
-            model={current.model}
-            name={getModelName(current)}
-          />
-        );
-      }}
-      onChange={(next) => {
-        if (typeof next !== 'string' || next === selected) return;
-        onChange(next === SYSTEM_VALUE ? undefined : parseValue(next));
-      }}
-    />
+    <Flexbox horizontal align="center" gap={4}>
+      <Select
+        aria-label={title}
+        classNames={{ value: stylex.props(styles.triggerValue).className }}
+        disabled={disabled}
+        options={options}
+        style={{ width: '100%' }}
+        value={selected}
+        variant={'filled'}
+        labelRender={() => {
+          const current = value ?? recommended;
+          return (
+            <ModelLabel
+              hint={value ? undefined : systemLabel}
+              model={current.model}
+              name={getModelName(current)}
+            />
+          );
+        }}
+        onChange={(next) => {
+          if (typeof next !== 'string' || next === selected) return;
+          if (next === SYSTEM_VALUE) {
+            onChange(undefined);
+            return;
+          }
+          const ref = parseValue(next);
+          const target = parseLocalCliProvider(ref.provider);
+          if (target?.kind === 'cli' || target?.kind === 'config')
+            openServiceDriverEditor(ref, modelKind, onChange);
+          else onChange(ref);
+        }}
+      />
+      {value && parseLocalCliProvider(value.provider)?.kind === 'config' && (
+        <Button size="small" onClick={() => openServiceDriverEditor(value, modelKind, onChange)}>
+          {t('serviceModel.driver.edit')}
+        </Button>
+      )}
+    </Flexbox>
   );
 };
 

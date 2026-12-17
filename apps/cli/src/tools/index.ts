@@ -1,3 +1,5 @@
+import { runLocalCliServiceModel } from '@lobechat/heterogeneous-agents/serviceModelRunner';
+
 import { createLambdaClient } from '../api/client';
 import { log } from '../utils/logger';
 import { uploadLocalFile } from '../utils/uploadLocalFile';
@@ -18,6 +20,7 @@ const methodMap: Record<string, (args: any) => Promise<unknown>> = {
   checkPlatformCapability,
   getAgentProfile,
   runHeteroTask,
+  runLocalCliServiceModel,
   scanHeterogeneousAgents,
 };
 

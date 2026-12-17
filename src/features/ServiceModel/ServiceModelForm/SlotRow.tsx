@@ -1,9 +1,11 @@
-import { Select, type SelectOptions } from '@lobehub/ui';
+import { parseLocalCliProvider } from '@lobechat/heterogeneous-agents/serviceModel';
+import { Button, Flexbox, Select, type SelectOptions } from '@lobehub/ui';
 import * as stylex from '@stylexjs/stylex';
 import { useTranslation } from 'react-i18next';
 
 import { type ModelRef, type SlotChoice } from '../serviceModelState';
 import ModelLabel from './ModelLabel';
+import { openServiceDriverEditor } from './ServiceDriverEditor';
 import { PICKER_WIDTH, styles } from './styles';
 import { type ModelKind, toOptionValue, useModelName, useModelOptions } from './useModelCatalog';
 
@@ -80,33 +82,56 @@ const SlotRow = ({
   ];
 
   return (
-    <Select
-      aria-label={title}
-      classNames={{ value: stylex.props(styles.triggerValue).className }}
-      disabled={disabled}
-      options={options}
-      // borderless sits 1px further right than a filled trigger; keep the arrows in one line
-      style={{ flex: 'none', marginInlineEnd: 1, width }}
-      value={value}
-      variant={'borderless'}
-      labelRender={() =>
-        state.kind === 'custom' ? (
-          <span {...stylex.props(styles.valueEnd)}>
-            <ModelLabel model={state.value.model} name={getModelName(state.value)} />
-          </span>
-        ) : (
-          <span {...stylex.props(styles.valueMuted)}>
-            {state.kind === 'off' ? t('serviceModel.off') : followLabel}
-          </span>
-        )
-      }
-      onChange={(next) => {
-        if (typeof next !== 'string' || next === value) return;
-        if (next === FOLLOW_VALUE) onChange({ kind: 'follow' });
-        else if (next === OFF_VALUE) onChange({ kind: 'off' });
-        else onChange({ kind: 'custom', value: parseValue(next) });
-      }}
-    />
+    <Flexbox horizontal align="center" gap={4}>
+      <Select
+        aria-label={title}
+        classNames={{ value: stylex.props(styles.triggerValue).className }}
+        disabled={disabled}
+        options={options}
+        // borderless sits 1px further right than a filled trigger; keep the arrows in one line
+        style={{ flex: 'none', marginInlineEnd: 1, width }}
+        value={value}
+        variant={'borderless'}
+        labelRender={() =>
+          state.kind === 'custom' ? (
+            <span {...stylex.props(styles.valueEnd)}>
+              <ModelLabel model={state.value.model} name={getModelName(state.value)} />
+            </span>
+          ) : (
+            <span {...stylex.props(styles.valueMuted)}>
+              {state.kind === 'off' ? t('serviceModel.off') : followLabel}
+            </span>
+          )
+        }
+        onChange={(next) => {
+          if (typeof next !== 'string' || next === value) return;
+          if (next === FOLLOW_VALUE) onChange({ kind: 'follow' });
+          else if (next === OFF_VALUE) onChange({ kind: 'off' });
+          else {
+            const ref = parseValue(next);
+            const target = parseLocalCliProvider(ref.provider);
+            if (target?.kind === 'cli' || target?.kind === 'config')
+              openServiceDriverEditor(ref, modelKind, (value) =>
+                onChange({ kind: 'custom', value }),
+              );
+            else onChange({ kind: 'custom', value: ref });
+          }
+        }}
+      />
+      {state.kind === 'custom' &&
+        parseLocalCliProvider(state.value.provider)?.kind === 'config' && (
+          <Button
+            size="small"
+            onClick={() =>
+              openServiceDriverEditor(state.value, modelKind, (value) =>
+                onChange({ kind: 'custom', value }),
+              )
+            }
+          >
+            {t('serviceModel.driver.edit')}
+          </Button>
+        )}
+    </Flexbox>
   );
 };
 

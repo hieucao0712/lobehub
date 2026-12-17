@@ -68,6 +68,8 @@ export { LobeGroq } from './providers/groq';
 export { LobeKimiCodingPlanAI } from './providers/kimiCodingPlan';
 export { LobeLobeBaseAI } from './providers/lobebase';
 export { LobeHubAI } from './providers/lobehub';
+export type { LocalCliExecutor, LocalCliRequest, LocalCliResult } from './providers/localCli';
+export { LobeLocalCliAI } from './providers/localCli';
 export { LobeLongCatAI } from './providers/longcat';
 export { LobeMinimaxAI } from './providers/minimax';
 export { LobeMinimaxCodingPlanAI } from './providers/minimaxCodingPlan';

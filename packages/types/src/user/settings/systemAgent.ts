@@ -1,3 +1,10 @@
+import type { LobeAgentAgencyConfig } from '../../agent/agencyConfig';
+
+export interface ServiceModelDriverConfig {
+  agencyConfig: LobeAgentAgencyConfig;
+  workingDirectory?: string;
+}
+
 export interface SystemAgentItem {
   contextLimit?: number;
   customPrompt?: string;
