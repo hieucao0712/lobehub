@@ -8,7 +8,7 @@ on:
   workflow_dispatch: {}
   push:
     branches:
-      - feat/claude-cli-device-runtime
+      - feat/service-model
 
 concurrency:
   group: ${{ github.ref }}-${{ github.workflow }}
@@ -37,8 +37,8 @@ jobs:
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=raw,value=claude-cli
-            type=sha,prefix=claude-cli-
+            type=raw,value=service-model
+            type=sha,prefix=service-model-
 
       - name: Login to GHCR
         uses: docker/login-action@v3
