@@ -1701,6 +1701,13 @@
       "when": 1797499069998,
       "tag": "0242_migrate_legacy_claude_cli",
       "breakpoints": true
+    },
+    {
+      "idx": 243,
+      "version": "7",
+      "when": 1797552000000,
+      "tag": "0243_align_legacy_cli_with_codex",
+      "breakpoints": true
     }
   ],
   "version": "6"

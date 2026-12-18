@@ -1,3 +1,4 @@
+import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 
 import { withScopedPermission } from '@/business/server/trpc-middlewares/rbacPermission';
@@ -27,7 +28,7 @@ export const memoryProcedure = authedProcedure.use(serverDatabase).use(async (op
   });
   const memoryConfig =
     typeof userSettingsRow?.memory === 'object' && userSettingsRow?.memory !== null
-      ? (userSettingsRow.memory as { effort?: unknown })
+      ? (userSettingsRow.memory as { effort?: unknown; enabled?: boolean })
       : undefined;
   const memoryEffort = normalizeMemoryEffort(memoryConfig?.effort);
 
@@ -38,12 +39,14 @@ export const memoryProcedure = authedProcedure.use(serverDatabase).use(async (op
       identityModel: new UserMemoryIdentityModel(ctx.serverDB, ctx.userId),
       memoryModel: new UserMemoryModel(ctx.serverDB, ctx.userId),
       memoryEffort,
+      memoryEnabled: memoryConfig?.enabled !== false,
     },
   });
 });
 
 export const memorySearchProcedure = memoryProcedure.use(async (opts) => {
   const { ctx } = opts;
+  if (!ctx.memoryEnabled) return opts.next();
   const ftsSearchRepo = await createFtsSearchRepo({
     db: ctx.serverDB,
     userId: ctx.userId,
@@ -60,4 +63,11 @@ export const memorySearchProcedure = memoryProcedure.use(async (opts) => {
   });
 });
 
-export const memoryWriteProcedure = memoryProcedure.use(withScopedPermission('message:create'));
+export const memoryWriteProcedure = memoryProcedure
+  .use(withScopedPermission('message:create'))
+  .use(async (opts) => {
+    if (!opts.ctx.memoryEnabled) {
+      throw new TRPCError({ code: 'FORBIDDEN', message: 'Memory is disabled for this user.' });
+    }
+    return opts.next();
+  });

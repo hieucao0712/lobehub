@@ -22,7 +22,7 @@ describe('Legacy Claude CLI migration', () => {
   beforeAll(async () => {
     client = createPGlite(readPGliteSnapshot());
     if (entry) {
-      await client.query('DELETE FROM drizzle.__drizzle_migrations WHERE created_at = $1', [
+      await client.query('DELETE FROM drizzle.__drizzle_migrations WHERE created_at >= $1', [
         entry.when,
       ]);
     }

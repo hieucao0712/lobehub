@@ -52,6 +52,7 @@ const EMPTY_SEARCH_RESULT: SearchMemoryResult = {
 type MemorySearchContext = {
   memoryModel: UserMemoryModel;
   memoryEffort: MemoryEffort;
+  memoryEnabled: boolean;
   serverDB: LobeChatDatabase;
   userId: string;
 };
@@ -61,6 +62,7 @@ const searchUserMemories = async (
   input: z.infer<typeof searchMemorySchema>,
   source: UserMemoryLexicalSearchSource,
 ): Promise<SearchMemoryResult> => {
+  if (!ctx.memoryEnabled) return EMPTY_SEARCH_RESULT;
   const normalizedInput = normalizeSearchMemoryParams(input);
   const { provider, model: embeddingModel } =
     getServerDefaultFilesConfig().embeddingModel || DEFAULT_USER_MEMORY_EMBEDDING_MODEL_ITEM;
@@ -102,6 +104,7 @@ export const searchRouter = router({
   retrieveMemoryForTopic: memorySearchProcedure
     .input(z.object({ topicId: z.string() }))
     .query(async ({ ctx, input }) => {
+      if (!ctx.memoryEnabled) return EMPTY_SEARCH_RESULT;
       // Dev-only escape hatch: skip the embedding + memory search triggered by topic
       // load / switch, so chat debugging logs aren't drowned in `text-embedding-3-small`
       // router-runtime output. Only honored in non-production builds.
