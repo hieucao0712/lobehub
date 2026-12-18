@@ -45,6 +45,24 @@ describe('renderLocalCliMessages', () => {
 });
 
 describe('LobeLocalCliAI', () => {
+  it.each([
+    { kind: 'message' },
+    { kind: 'message', content: '' },
+    { kind: 'message', content: '   ' },
+    { kind: 'tool_calls', tool_calls: [] },
+  ])('rejects an empty tool envelope: %j', async (envelope) => {
+    const executor = vi.fn(async () => ({ text: JSON.stringify(envelope) }));
+    const runtime = new LobeLocalCliAI({ executor });
+    await expect(
+      runtime.chat({
+        messages: [{ role: 'user', content: 'Continue' }],
+        model: 'local-cli-codex',
+        tools: [{ type: 'function', function: { name: 'search', parameters: { type: 'object' } } }],
+      } as any),
+    ).rejects.toMatchObject({ errorType: 'ProviderBizError' });
+    expect(executor).toHaveBeenCalledOnce();
+  });
+
   it('streams plain text replies', async () => {
     const executor = vi.fn(async () => ({
       text: 'hello',

@@ -61,11 +61,12 @@ const createHarness = () => {
     });
 
   /** Runs one turn to completion on a freshly started thread. */
-  const runTurn = async (session: CodexThreadSession) => {
+  const runTurn = async (session: CodexThreadSession, outputSchema?: Record<string, string>) => {
     const running = session.run({
       input: [{ text: 'hello', text_elements: [], type: 'text' }],
       onRawMessage: () => {},
       operationId: 'op-a',
+      outputSchema,
     });
     await vi.waitFor(() => expect(statuses.at(-1)).toBe('running'));
     await notify('turn/completed', { threadId: THREAD, turn: completedTurn });
@@ -78,6 +79,17 @@ const createHarness = () => {
 };
 
 describe('CodexThreadSession close', () => {
+  it('sends a structured response schema only when the caller supplies one', async () => {
+    const harness = createHarness();
+    const session = harness.createSession();
+    const outputSchema = { type: 'object' };
+    await harness.runTurn(session, outputSchema);
+    await harness.runTurn(session);
+    const starts = harness.requests.filter(({ method }) => method === 'turn/start');
+    expect(starts[0].params).toMatchObject({ outputSchema });
+    expect(starts[1].params).not.toHaveProperty('outputSchema');
+    session.close();
+  });
   // ROOT CAUSE:
   // Desktop shares one long-lived `codex app-server`. Dropping local callbacks on close left
   // the server subscribed to the thread, so it kept the thread's writer lock and other

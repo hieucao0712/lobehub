@@ -43,6 +43,26 @@ beforeEach(() => {
 });
 
 describe('local CLI service model execution', () => {
+  it('enforces the service response schema in the native Codex turn', async () => {
+    const jsonSchema = {
+      type: 'object',
+      properties: { title: { type: 'string' } },
+      required: ['title'],
+    };
+    await runLocalCliServiceModel({ ...request, agentType: 'codex', jsonSchema });
+    expect(codex).toHaveBeenCalledWith(
+      expect.objectContaining({ outputSchema: { ...jsonSchema, additionalProperties: false } }),
+    );
+  });
+
+  it('keeps optional fields on the prompt schema instead of making them required', async () => {
+    const jsonSchema = { type: 'object', properties: { optional: { type: 'string' } } };
+    await runLocalCliServiceModel({ ...request, agentType: 'codex', jsonSchema });
+    const options = codex.mock.calls[0][0];
+    expect(options.outputSchema).toBeUndefined();
+    expect(options.prompt[0].text).toContain(JSON.stringify(jsonSchema));
+  });
+
   it('passes task instructions and schema to the native harness and preserves the working directory', async () => {
     const result = await runLocalCliServiceModel({ ...request, jsonSchema: { type: 'object' } });
     expect(result).toEqual({ text: 'A title' });

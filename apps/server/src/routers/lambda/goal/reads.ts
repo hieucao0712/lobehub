@@ -8,6 +8,7 @@ import { serverDatabase } from '@/libs/trpc/lambda/middleware';
 import { GoalService } from '@/server/services/goal';
 import { graphForClient } from '@/server/services/goal/graphCompat';
 import { GoalManagerService, goalPlanSchema } from '@/server/services/goal/manager';
+import { GoalReportStore } from '@/server/services/goal/reportStore';
 import {
   HeteroOperationPrincipalError,
   resolveActiveHeteroOperationPrincipal,
@@ -66,6 +67,29 @@ type EventsInput = z.infer<typeof eventsInput>;
 
 type PlanContextInput = z.infer<typeof planContextInput>;
 
+const assertOperationCanReadGraph = async (
+  ctx: {
+    goalManager: GoalManagerService;
+    goalReportStore: GoalReportStore;
+    heteroOperationId: string;
+  },
+  goalId: string,
+) => {
+  try {
+    await ctx.goalManager.assertOperationOwnsTurn(goalId, ctx.heteroOperationId);
+    return 'planner' as const;
+  } catch (error) {
+    if (!(error instanceof TRPCError) || error.code !== 'FORBIDDEN') throw error;
+    try {
+      await ctx.goalReportStore.assertOperationOwnsReport(goalId, ctx.heteroOperationId);
+      return 'report' as const;
+    } catch (reportError) {
+      if (reportError instanceof TRPCError && reportError.code === 'FORBIDDEN') throw error;
+      throw reportError;
+    }
+  }
+};
+
 /** Shared by the ordinary and the operation-authenticated read; the caller builds the manager. */
 const readPlanContext = (manager: GoalManagerService, input: PlanContextInput) =>
   manager.admission(input.id, {
@@ -88,7 +112,7 @@ const readEvents = async (goalService: GoalService, input: EventsInput) => {
 };
 
 /**
- * The Goal reads a device / gateway planning run needs.
+ * The Goal reads a device / gateway planning or wrap-up run needs.
  *
  * Those runs hold a `hetero-operation` JWT, and `oidcAuth` deliberately refuses
  * it on ordinary authed routes so a leaked sandbox token cannot be replayed
@@ -108,10 +132,8 @@ const readEvents = async (goalService: GoalService, input: EventsInput) => {
  * ended are an ordinary-session job, so the token works exactly while its turn
  * runs.
  *
- * Scope is the operation's principal AND its Goal: every endpoint calls
- * `GoalManagerService.assertOperationOwnsTurn`, so a token reaches exactly the
- * Goal whose current turn it holds — not any Goal in the workspace whose id it
- * learns.
+ * The graph also accepts the current wrap-up run, with planning state removed.
+ * Planning context, events and metrics stay planner-only.
  */
 const goalOperationReadProcedure = heteroAuthedProcedure.use(serverDatabase).use(async (opts) => {
   if (opts.ctx.heteroAuthKind !== 'operation' || !opts.ctx.heteroOperation) {
@@ -144,6 +166,11 @@ const goalOperationReadProcedure = heteroAuthedProcedure.use(serverDatabase).use
         principal.workspaceId,
       ),
       goalService: new GoalService(opts.ctx.serverDB, principal.userId, principal.workspaceId),
+      goalReportStore: new GoalReportStore(
+        opts.ctx.serverDB,
+        principal.userId,
+        principal.workspaceId,
+      ),
       // The operation the token was minted for — not an id the caller supplies.
       heteroOperationId: principal.operationId,
       userId: principal.userId,
@@ -231,8 +258,16 @@ export const readRouter = router({
   // the ordinary `goalProcedure` above refuses — see `goalOperationReadProcedure`.
   graphOperation: goalOperationReadProcedure.input(idInput).query(async ({ ctx, input }) => {
     try {
-      await ctx.goalManager.assertOperationOwnsTurn(input.id, ctx.heteroOperationId);
-      return { data: await ctx.goalService.graph(input.id), success: true };
+      const role = await assertOperationCanReadGraph(ctx, input.id);
+      const graph = await ctx.goalService.graph(input.id);
+      const data =
+        role === 'report'
+          ? {
+              ...graph,
+              goal: { ...graph.goal, config: { ...graph.goal.config, managerState: undefined } },
+            }
+          : graph;
+      return { data, success: true };
     } catch (error) {
       mapGoalError(error, 'graph');
     }

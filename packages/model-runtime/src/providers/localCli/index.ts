@@ -66,11 +66,13 @@ const IMAGE_MEDIA_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'imag
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
 const ENVELOPE_SCHEMA = {
+  additionalProperties: false,
   properties: {
     content: { type: 'string' },
     kind: { enum: ['message', 'tool_calls'], type: 'string' },
     tool_calls: {
       items: {
+        additionalProperties: false,
         properties: { arguments_json: { type: 'string' }, name: { type: 'string' } },
         required: ['name', 'arguments_json'],
         type: 'object',
@@ -78,7 +80,7 @@ const ENVELOPE_SCHEMA = {
       type: 'array',
     },
   },
-  required: ['kind'],
+  required: ['kind', 'content', 'tool_calls'],
   type: 'object',
 };
 
@@ -320,15 +322,33 @@ export class LobeLocalCliAI implements LobeRuntimeAI {
       },
       signal,
     );
-    const envelope = (parseStructured(result, ENVELOPE_SCHEMA) ?? {}) as any;
+    const validated = z
+      .discriminatedUnion('kind', [
+        z.object({ kind: z.literal('message'), content: z.string().trim().min(1) }),
+        z.object({
+          kind: z.literal('tool_calls'),
+          tool_calls: z
+            .array(z.object({ name: z.string().min(1), arguments_json: z.string() }))
+            .min(1),
+          content: z.string().optional(),
+        }),
+      ])
+      .safeParse(parseStructured(result));
+    if (!validated.success)
+      throw AgentRuntimeError.chat({
+        error: {
+          message: `Local CLI returned an invalid tool response: ${validated.error.message}`,
+        },
+        errorType: AgentRuntimeErrorType.ProviderBizError,
+        provider: this.id,
+      });
+    const envelope = validated.data;
     const calls: ParsedToolCall[] =
-      envelope.kind === 'tool_calls' && Array.isArray(envelope.tool_calls)
-        ? envelope.tool_calls
-            .filter((call: any) => call?.name)
-            .map((call: any) => ({
-              arguments: normalizeArguments(call.arguments_json),
-              name: call.name,
-            }))
+      envelope.kind === 'tool_calls'
+        ? envelope.tool_calls.map((call) => ({
+            arguments: normalizeArguments(call.arguments_json),
+            name: call.name,
+          }))
         : [];
     for (const call of calls) {
       if (!tools.some((tool) => toolName(tool) === call.name))

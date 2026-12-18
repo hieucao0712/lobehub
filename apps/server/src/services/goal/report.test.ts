@@ -408,6 +408,7 @@ describe('buildGoalReportSkeleton', () => {
     expect(text).toContain('- edge t2-depends_on-t1: t2 -[depends_on]-> t1');
     expect(text).toContain('Mark the mainline');
     expect(text).toContain('headline, deliverableWorkId, chapters, mainline, nextSteps');
+    expect(text).toContain('"title":"Next action","reason":"Why it is needed"');
   });
 
   /**

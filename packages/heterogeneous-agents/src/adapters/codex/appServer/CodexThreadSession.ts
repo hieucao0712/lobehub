@@ -105,6 +105,8 @@ export interface CodexThreadTurnOptions {
   input: UserInput[];
   onRawMessage: (line: string) => Promise<void> | void;
   operationId: string;
+  /** Native response constraint; omitted for ordinary agent turns. */
+  outputSchema?: TurnStartParams['outputSchema'];
   /** IDs exposed to this run's shell tools; omitted keeps the caller's thread config. */
   provenance?: CodexRunProvenance;
 }
@@ -263,6 +265,7 @@ export class CodexThreadSession {
     const turnParams: ExperimentalTurnStartParams = {
       input,
       threadId,
+      ...(options.outputSchema && { outputSchema: options.outputSchema }),
       ...(collaborationMode && { collaborationMode }),
     };
     this.canFallback = false;

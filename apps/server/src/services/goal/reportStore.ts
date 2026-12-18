@@ -93,6 +93,31 @@ export class GoalReportStore {
     });
   };
 
+  /** Authorize graph reads for the current wrap-up, without granting planning access. */
+  assertOperationOwnsReport = async (goalId: string, operationId: string): Promise<void> => {
+    const graph = await this.coordinatorGraph.getGraph(goalId);
+    if (!graph) throw new TRPCError({ code: 'NOT_FOUND', message: 'Goal not found' });
+    const operation = await this.operationModel.findOwnOperationById(operationId);
+    if (!operation) throw new TRPCError({ code: 'NOT_FOUND', message: 'Operation not found' });
+    await this.assertCurrentReportRun(graph.goal.config?.report, operation.topicId);
+  };
+
+  private assertCurrentReportRun = async (
+    dispatch: GoalReportDispatch | undefined,
+    topicId?: string | null,
+  ): Promise<void> => {
+    const runs = dispatch?.taskId ? await this.taskTopicModel.findByTaskId(dispatch.taskId) : [];
+    const dispatchedAt = dispatch ? Date.parse(dispatch.dispatchedAt) : Number.NaN;
+    const current = dispatch?.operationId
+      ? runs.find((run) => run.operationId === dispatch.operationId)
+      : runs.find((run) => new Date(run.createdAt).getTime() >= dispatchedAt);
+    if (!topicId || current?.topicId !== topicId)
+      throw new TRPCError({
+        code: 'FORBIDDEN',
+        message: 'This conversation is not the current wrap-up run of this Goal',
+      });
+  };
+
   /**
    * Validate and store one report version.
    *
@@ -119,16 +144,7 @@ export class GoalReportStore {
       // Until then the newest run may still be the superseded one, so a run
       // counts only if it was created after this dispatch was claimed; with
       // neither, nothing is current and every run is refused.
-      const runs = dispatch.taskId ? await this.taskTopicModel.findByTaskId(dispatch.taskId) : [];
-      const dispatchedAt = Date.parse(dispatch.dispatchedAt);
-      const current = dispatch.operationId
-        ? runs.find((run) => run.operationId === dispatch.operationId)
-        : runs.find((run) => new Date(run.createdAt).getTime() >= dispatchedAt);
-      if (!caller.topicId || current?.topicId !== caller.topicId)
-        throw new TRPCError({
-          code: 'FORBIDDEN',
-          message: 'This conversation is not the current wrap-up run of this Goal',
-        });
+      await this.assertCurrentReportRun(dispatch, caller.topicId);
     }
 
     const eventRows = await this.db

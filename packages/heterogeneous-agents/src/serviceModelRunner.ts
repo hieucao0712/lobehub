@@ -4,6 +4,7 @@ import type { HeterogeneousProviderConfig } from '@lobechat/types';
 import { z } from 'zod';
 
 import { createCodexAgentHandle } from './adapters/codex/appServer';
+import { resolveCodexOutputSchema } from './adapters/codex/outputSchema';
 import { createPiRpcAgentHandle, preparePiRpcInput } from './adapters/pi/rpc';
 import { getHeterogeneousAgentConfigOrThrow } from './config';
 import { heteroAgentSupportsImageInput } from './imageInput';
@@ -117,6 +118,7 @@ export const runLocalCliServiceModel = async (input: LocalCliServiceRequest) => 
         cwd,
         env,
         operationId,
+        outputSchema: resolveCodexOutputSchema(request.jsonSchema),
         prompt,
         onStartupControl,
       });

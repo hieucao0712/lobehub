@@ -59,6 +59,16 @@ describe('createCodexAgentHandle', () => {
     prompt: 'one prompt',
   };
 
+  it('forwards structured output constraints to the thread turn', async () => {
+    const outputSchema = { type: 'object', properties: { title: { type: 'string' } } };
+    const handle = await createCodexAgentHandle({ ...options, outputSchema });
+    await handle.exit;
+    expect(mocks.run).toHaveBeenCalledWith(
+      expect.objectContaining({ outputSchema }),
+      expect.anything(),
+    );
+  });
+
   /** @example Native session and turn provenance reach the ingest loop unchanged. */
   it('resumes the native session and exposes its turn provenance', async () => {
     const event: AgentStreamEvent = {

@@ -515,6 +515,19 @@ describe('GoalReportStore.submit', () => {
     await operations.recordStart({ operationId: 'op_cli_elsewhere', topicId: 'tpc_elsewhere' });
 
     await expect(
+      reports.assertOperationOwnsReport(goalId, 'op_cli_wrapup'),
+    ).resolves.toBeUndefined();
+    await expect(
+      reports.assertOperationOwnsReport(goalId, 'op_cli_elsewhere'),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(reports.assertOperationOwnsReport(goalId, 'op_missing')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await expect(
+      reports.assertOperationOwnsReport('goal_missing', 'op_cli_wrapup'),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+
+    await expect(
       reports.submitFromOperation(goalId, { content: '# Report', metadata }, 'op_cli_elsewhere'),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(

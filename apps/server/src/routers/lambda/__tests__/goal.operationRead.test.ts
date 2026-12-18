@@ -34,6 +34,12 @@ vi.mock('@/server/services/goal', () => ({
 
 const mockAdmission = vi.fn();
 const mockAssertOwnsTurn = vi.fn();
+const mockAssertOwnsReport = vi.fn();
+vi.mock('@/server/services/goal/reportStore', () => ({
+  GoalReportStore: vi.fn(function () {
+    return { assertOperationOwnsReport: mockAssertOwnsReport };
+  }),
+}));
 vi.mock('@/server/services/goal/manager', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   GoalManagerService: vi.fn(function () {
@@ -60,6 +66,12 @@ describe('goalRouter operation reads', () => {
     mockResolve.mockResolvedValue({ operationId: 'op_1', userId: 'user-1', workspaceId: 'ws-1' });
     // The guard resolves the Goal's current turn itself; mocks only its wiring.
     mockAssertOwnsTurn.mockResolvedValue(undefined);
+    mockAssertOwnsReport.mockRejectedValue(
+      new TRPCError({
+        code: 'FORBIDDEN',
+        message: 'This run does not own the current wrap-up report of this Goal',
+      }),
+    );
     mockGraph.mockResolvedValue({ goal: { id: 'goal_1' } });
     mockAdmission.mockResolvedValue({ admission: { code: 'ok', ok: true } });
   });
@@ -78,6 +90,37 @@ describe('goalRouter operation reads', () => {
     );
     expect(mockGraph).toHaveBeenCalledWith('goal_1');
     expect(result.data).toEqual({ goal: { id: 'goal_1' } });
+  });
+
+  it('lets the current wrap-up read its graph without exposing planning tokens', async () => {
+    mockAssertOwnsTurn.mockRejectedValue(
+      new TRPCError({ code: 'FORBIDDEN', message: 'Not the planner' }),
+    );
+    mockAssertOwnsReport.mockResolvedValue(undefined);
+    mockGraph.mockResolvedValue({
+      goal: {
+        id: 'goal_1',
+        config: {
+          managerState: { token: 'private-planning-token' },
+          report: { taskId: 'report-task' },
+        },
+      },
+    });
+    const result = await caller('operation').graphOperation({ id: 'goal_1' });
+    expect(result.success).toBe(true);
+    expect(result.data.goal.config?.managerState).toBeUndefined();
+    expect(result.data.goal.config?.report).toEqual({ taskId: 'report-task' });
+    expect(mockAssertOwnsReport).toHaveBeenCalledWith('goal_1', 'op_1');
+    await expect(caller('operation').planContextOperation({ id: 'goal_1' })).rejects.toThrow(
+      'Not the planner',
+    );
+    expect(mockAdmission).not.toHaveBeenCalled();
+    await expect(caller('operation').eventsOperation({ id: 'goal_1' })).rejects.toThrow(
+      'Not the planner',
+    );
+    await expect(caller('operation').metricStateOperation({ id: 'goal_1' })).rejects.toThrow(
+      'Not the planner',
+    );
   });
 
   it('serves the plan context and the audit trail through the same guard', async () => {

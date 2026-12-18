@@ -10,7 +10,7 @@ import { buildAgentInput } from '../../../spawn/input';
 import type { SpawnAgentHandle } from '../../../spawn/spawnAgent';
 import { buildCodexLobeHubContextArgs, createCodexJwtFile } from '../shellEnv';
 import { CodexAppServerClient, type CodexAppServerClientOptions } from './CodexAppServerClient';
-import { CodexThreadSession } from './CodexThreadSession';
+import { CodexThreadSession, type CodexThreadTurnOptions } from './CodexThreadSession';
 import { pickCodexRunProvenance } from './environment';
 import {
   buildCodexAppServerInput,
@@ -44,6 +44,8 @@ export interface CodexAgentHandleOptions {
   onStartupControl?: (control: { cancel: (signal: NodeJS.Signals) => Promise<void> }) => void;
   /** Server operation receiving the normal event stream. */
   operationId: string;
+  /** Structured response schema for service-model turns. */
+  outputSchema?: CodexThreadTurnOptions['outputSchema'];
   /** Current user input and attachments; native history is never reconstructed from text. */
   prompt: AgentPromptInput;
   /**
@@ -174,6 +176,7 @@ export const createCodexAgentHandle = async (
     onRawMessage: (line: string) => options.onRawStdout?.(Buffer.from(line)),
     operationId: options.operationId,
     provenance,
+    outputSchema: options.outputSchema,
   };
   // A Stop queued during input materialization must not start a new native turn.
   const execution = cancelledSignal ? Promise.resolve() : session.run(turnOptions);
