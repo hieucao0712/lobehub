@@ -97,6 +97,7 @@ class VerifyResultExecutionRuntime {
 
     return {
       content: `Recorded verdict "${params.verdict}" for the check. Verification complete.`,
+      stop: true,
       success: true,
     };
   };

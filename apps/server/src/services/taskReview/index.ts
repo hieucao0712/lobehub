@@ -8,6 +8,7 @@ import type { LobeChatDatabase } from '@/database/type';
 import { initModelRuntimeForRequest } from '@/server/modules/AgentRuntime/llmRelay/oneShot';
 
 import { resolveSystemAgentModelConfig } from '../systemAgent/modelConfig';
+import { isHeterogeneousVerifyProvider, resolveVerifyServiceModel } from '../verify/modelConfig';
 
 const log = debug('task-review');
 
@@ -110,6 +111,12 @@ export class TaskReviewService {
   private async resolveModelConfig(
     judge: ReviewJudge,
   ): Promise<{ model: string; provider: string }> {
+    if (isHeterogeneousVerifyProvider(judge.provider)) {
+      const configured = await resolveVerifyServiceModel(this.db, this.userId);
+      if (!configured)
+        throw new Error('Configure a Verify service model before reviewing with an agent driver');
+      return configured;
+    }
     if (judge.model && judge.provider) {
       return resolveSystemAgentModelConfig({
         override: judge,

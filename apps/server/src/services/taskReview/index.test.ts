@@ -7,6 +7,12 @@ import * as ModelRuntimeModule from '@/server/modules/ModelRuntime';
 
 import { TaskReviewService } from './index';
 
+const verifyServiceModel = vi.hoisted(() => vi.fn());
+vi.mock('../verify/modelConfig', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  resolveVerifyServiceModel: verifyServiceModel,
+}));
+
 vi.mock('@/database/models/user', () => ({
   UserModel: class {
     getUserSettings = async () => ({
@@ -29,6 +35,7 @@ vi.mock('@/server/modules/AgentRuntime/factory', async (importOriginal) => ({
 afterEach(() => {
   vi.restoreAllMocks();
   resolveProviderRelay.mockReset();
+  verifyServiceModel.mockReset();
 });
 
 const reviewParams = {
@@ -47,6 +54,37 @@ const reviewParams = {
 };
 
 describe('TaskReviewService with a device-only judge model', () => {
+  it('refuses an agent driver reference when no verify service model is configured', async () => {
+    verifyServiceModel.mockResolvedValue(undefined);
+    const init = vi.spyOn(ModelRuntimeModule, 'initModelRuntimeFromDB');
+
+    await expect(
+      new TaskReviewService({} as LobeChatDatabase, 'user-1').review({
+        ...reviewParams,
+        judge: { model: 'claude-haiku-5-5', provider: 'codex' },
+      }),
+    ).rejects.toThrow('Configure a Verify service model');
+    expect(init).not.toHaveBeenCalled();
+  });
+  it('replaces an agent driver reference with the configured verify service model', async () => {
+    verifyServiceModel.mockResolvedValue({ model: 'local-cli-codex', provider: 'local-cli:codex' });
+    resolveProviderRelay.mockResolvedValue(undefined);
+    const generateObject = vi.fn().mockResolvedValue({ reason: 'ok', score: 1 });
+    const init = vi.spyOn(ModelRuntimeModule, 'initModelRuntimeFromDB').mockResolvedValue({
+      generateObject,
+    } as unknown as ModelRuntime);
+
+    await new TaskReviewService({} as LobeChatDatabase, 'user-1').review({
+      ...reviewParams,
+      judge: { model: 'claude-haiku-5-5', provider: 'codex' },
+    });
+
+    expect(init).toHaveBeenCalledWith({}, 'user-1', 'local-cli:codex', undefined);
+    expect(generateObject).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'local-cli-codex' }),
+      expect.anything(),
+    );
+  });
   // The judge (here the topic model on Ollama) only runs on the user's device.
   // A review requested without a browser tab attached must say so, not call
   // the provider from the server.

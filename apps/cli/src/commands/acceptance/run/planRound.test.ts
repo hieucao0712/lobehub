@@ -78,6 +78,47 @@ describe('lh acceptance run', () => {
       await writeFile(path.join(h.dir, 'proposal.md'), '刷新后设备芯片首帧即显示。');
     });
 
+    it('uses the injected operation when the builder omits --operation', async () => {
+      vi.stubEnv('LOBEHUB_OPERATION_ID', 'op-task');
+      await writeRound([{ evidence: ['output.txt'], id: 'vci_code', status: 'passed' }]);
+
+      await run('ingest', h.dir, '--json');
+
+      expect(client.verify.getVerifyState.query).toHaveBeenCalledWith({ operationId: 'op-task' });
+      expect(client.verify.createRun.mutate).not.toHaveBeenCalled();
+      expect(client.verify.ingestResult.mutate).not.toHaveBeenCalled();
+      expect(client.verify.submitCheckEvidence.mutate).toHaveBeenCalledWith(
+        expect.objectContaining({ operationId: 'op-task' }),
+      );
+    });
+
+    it('does not create a standalone round with an operation token when its plan is missing', async () => {
+      vi.stubEnv('LOBEHUB_OPERATION_ID', 'op-task');
+      vi.stubEnv(
+        'LOBEHUB_JWT',
+        `header.${Buffer.from(JSON.stringify({ purpose: 'hetero-operation' })).toString('base64url')}.signature`,
+      );
+      client.verify.getVerifyState.query.mockResolvedValue({ verifyPlanConfirmedAt: null });
+      await writeRound([{ evidence: ['output.txt'], id: 'vci_code', status: 'passed' }]);
+
+      await expect(run('ingest', h.dir, '--json')).rejects.toThrow(
+        'no confirmed verification plan',
+      );
+      expect(client.verify.createRun.mutate).not.toHaveBeenCalled();
+      expect(client.verify.uploadEvidence.mutate).not.toHaveBeenCalled();
+    });
+
+    it('keeps an explicit operation ahead of the injected default', async () => {
+      vi.stubEnv('LOBEHUB_OPERATION_ID', 'op-injected');
+      await writeRound([{ evidence: ['output.txt'], id: 'vci_code', status: 'passed' }]);
+
+      await run('ingest', h.dir, '--operation', 'op-explicit', '--json');
+
+      expect(client.verify.getVerifyState.query).toHaveBeenCalledWith({
+        operationId: 'op-explicit',
+      });
+    });
+
     it('publishes cases and chaptered videos into the plan round without creating a round or judging it', async () => {
       await writeRound([
         {

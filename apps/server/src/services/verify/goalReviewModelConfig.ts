@@ -1,5 +1,7 @@
 import { BUILTIN_AGENT_SLUGS } from '@lobechat/builtin-agents';
 import { DEFAULT_ACCEPTANCE_DISPUTE_PANEL } from '@lobechat/business-const';
+import { heteroAgentSupportsImageInput } from '@lobechat/heterogeneous-agents';
+import { parseLocalCliProvider } from '@lobechat/heterogeneous-agents/serviceModel';
 import type { ProviderConfig } from '@lobechat/types';
 import { pickTrimmedString, toRecord } from '@lobechat/utils/object';
 
@@ -9,6 +11,7 @@ import { AiInfraRepos } from '@/database/repositories/aiInfra';
 import type { LobeChatDatabase } from '@/database/type';
 import { getServerGlobalConfig } from '@/server/globalConfig';
 import { initModelRuntimeFromDB } from '@/server/modules/ModelRuntime';
+import { resolveLocalCliConfig } from '@/server/modules/ModelRuntime/localCliConfig';
 import { resolveGoalModelConfig } from '@/server/services/goal/modelConfig';
 
 import type { VerifyModelConfig } from './modelConfig';
@@ -52,6 +55,15 @@ const createReviewModelProbe = async (
     const key = JSON.stringify(config);
     if (tried.has(key)) return;
     tried.add(key);
+    if (parseLocalCliProvider(config.provider)) {
+      if (requiresVision) {
+        const driver = await resolveLocalCliConfig(db, userId, config.provider, workspaceId);
+        if (!heteroAgentSupportsImageInput(driver.agencyConfig.heterogeneousProvider?.type))
+          throw new Error('The selected local CLI review driver does not support image input');
+      }
+      await initModelRuntimeFromDB(db, userId, config.provider, workspaceId);
+      return config;
+    }
     if (requiresVision) {
       const models = await infra.getAiProviderModelList(config.provider, { type: 'chat' });
       if (!models.some((model) => model.id === config.model && model.abilities?.vision)) return;

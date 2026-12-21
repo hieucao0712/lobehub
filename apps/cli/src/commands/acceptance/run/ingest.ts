@@ -11,6 +11,7 @@ import { resolveWebUrl } from '../../../settings/webUrl';
 import { ensureAcceptanceDirIgnoredFor } from '../../../utils/acceptanceDir';
 import { outputJson } from '../../../utils/format';
 import { log } from '../../../utils/logger';
+import { hasOperationToken } from '../../goal/reads';
 import { assertReportLanguage, ingestLanguageFields, languageSummary } from '../language';
 import { projectEnsureInput, resolveAcceptanceProject, warnIfFiledElsewhere } from '../project';
 import {
@@ -69,6 +70,7 @@ export interface IngestReportOptions {
 export type IngestReportSummary = Exclude<Awaited<ReturnType<typeof ingestReportAction>>, void>;
 
 export async function ingestReportAction(reportDir: string, options: IngestReportOptions) {
+  options = { ...options, operation: options.operation ?? process.env.LOBEHUB_OPERATION_ID };
   const dir = path.resolve(reportDir);
   // The guarantee has to hold however the round got here — a project that never
   // ran `acceptance install`, or an agent that wrote the round by hand, still
@@ -216,6 +218,11 @@ export async function ingestReportAction(reportDir: string, options: IngestRepor
       reportContent: content,
       state: operationState,
     });
+  }
+  if (hasOperationToken()) {
+    throw new Error(
+      'This agent run has no confirmed verification plan. Stop publication and report the missing plan; do not create a standalone round or retry evidence uploads.',
+    );
   }
   let acceptance;
   let bundle;

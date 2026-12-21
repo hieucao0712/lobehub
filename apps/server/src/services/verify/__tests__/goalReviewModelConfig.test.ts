@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   models: vi.fn(),
   goal: vi.fn(),
   serviceModel: vi.fn(),
+  localConfig: vi.fn(),
 }));
 vi.mock('@/database/models/agent', () => ({
   AgentModel: vi.fn(function () {
@@ -35,6 +36,9 @@ vi.mock('@/server/globalConfig', () => ({
   getServerGlobalConfig: vi.fn().mockResolvedValue({ aiProvider: {} }),
 }));
 vi.mock('@/server/modules/ModelRuntime', () => ({ initModelRuntimeFromDB: mocks.init }));
+vi.mock('@/server/modules/ModelRuntime/localCliConfig', () => ({
+  resolveLocalCliConfig: mocks.localConfig,
+}));
 vi.mock('@/server/services/goal/modelConfig', () => ({ resolveGoalModelConfig: mocks.goal }));
 vi.mock('@lobechat/business-const', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -70,6 +74,39 @@ beforeEach(() => {
 });
 
 describe('Goal review model selection', () => {
+  it('uses the local CLI driver capabilities for screenshot review instead of the API catalog', async () => {
+    const config = { model: 'local-cli-codex', provider: 'local-cli:config:driver' };
+    mocks.serviceModel.mockResolvedValue(config);
+    mocks.localConfig.mockResolvedValue({
+      agencyConfig: { heterogeneousProvider: { type: 'codex' } },
+    });
+    mocks.models.mockResolvedValue([]);
+
+    expect(await resolve(true)).toEqual(config);
+    expect(mocks.models).not.toHaveBeenCalled();
+    expect(mocks.init).toHaveBeenCalledExactlyOnceWith(db, 'u1', config.provider, 'w1');
+  });
+
+  it('does not fall back to API providers when the selected local CLI cannot initialize', async () => {
+    mocks.serviceModel.mockResolvedValue({ model: 'local-cli-codex', provider: 'local-cli:codex' });
+    mocks.init.mockRejectedValue(new Error('Driver unavailable'));
+
+    await expect(resolve()).rejects.toThrow('Driver unavailable');
+    expect(mocks.init).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an incompatible local CLI driver instead of selecting an API provider', async () => {
+    mocks.serviceModel.mockResolvedValue({
+      model: 'local-cli-pi',
+      provider: 'local-cli:config:driver',
+    });
+    mocks.localConfig.mockResolvedValue({
+      agencyConfig: { heterogeneousProvider: { type: 'unknown' } },
+    });
+
+    await expect(resolve(true)).rejects.toThrow('does not support image input');
+    expect(mocks.init).not.toHaveBeenCalled();
+  });
   it('uses an explicitly configured verifier without initializing Google', async () => {
     mocks.agent.mockResolvedValue(configured);
     expect(await resolve(true, 'verifier')).toEqual(configured);
