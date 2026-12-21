@@ -1,3 +1,4 @@
+import { coverageGaps as mediumCoverageGaps } from '@lobechat/const/verify';
 import { describe, expect, it } from 'vitest';
 
 import { coverageGaps, executionGapTypes } from './evidenceCoverage';
@@ -15,6 +16,35 @@ const authored = {
 };
 
 describe('coverageGaps', () => {
+  it.each(['text', 'markdown', 'transcript'] as const)(
+    'accepts a captured or imported terminal for an execution-backed %s requirement',
+    (type) => {
+      const required = [{ provenance: 'execution' as const, type }];
+      const imported = {
+        metadata: {
+          terminal: terminalRecord({
+            capture: { ...terminalRecord().capture, mode: 'import' },
+            source: { kind: 'imported' },
+          }),
+        },
+        type: 'terminal' as const,
+      };
+      expect(coverageGaps(required, [captured])).toEqual([]);
+      expect(mediumCoverageGaps(required, [captured])).toEqual([]);
+      expect(coverageGaps(required, [imported])).toEqual([]);
+      expect(coverageGaps(required, [authored])).toEqual([type]);
+      expect(coverageGaps(required, [{ type }, { metadata: {}, type: 'terminal' }])).toEqual([
+        type,
+      ]);
+    },
+  );
+
+  it('does not substitute terminal output for visual, audio or structured evidence', () => {
+    const required = ['screenshot', 'video', 'audio', 'dom_snapshot'].map((type) => ({
+      type: type as 'screenshot' | 'video' | 'audio' | 'dom_snapshot',
+    }));
+    expect(coverageGaps(required, [captured])).toEqual(required.map(({ type }) => type));
+  });
   it('lets a terminal evidence stand in for text and transcript, but nothing stand in for terminal', () => {
     expect(coverageGaps([{ type: 'text' }, { type: 'transcript' }], [captured])).toEqual([]);
     expect(coverageGaps([{ type: 'terminal' }], [{ type: 'text' }])).toEqual(['terminal']);

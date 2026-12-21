@@ -66,7 +66,7 @@ describe('terminal bundles in offline reports', () => {
     );
   };
 
-  const report = (evidencePath: string) => ({
+  const report = (evidencePath: string, type = 'terminal') => ({
     cases: [
       {
         evidence: [{ description: 'agent list output', path: evidencePath }],
@@ -81,7 +81,7 @@ describe('terminal bundles in offline reports', () => {
         expected: 'The agent is listed.',
         id: 'list',
         method: 'Run lh agent list.',
-        requiredEvidence: [{ provenance: 'execution', type: 'terminal' }],
+        requiredEvidence: [{ provenance: 'execution', type }],
         title: 'Agent list shows the agent',
       },
     ],
@@ -89,32 +89,38 @@ describe('terminal bundles in offline reports', () => {
     title: 'Terminal evidence report',
   });
 
-  const writeReport = (evidencePath: string) =>
-    writeFile(path.join(dir, round, 'result.json'), JSON.stringify(report(evidencePath)));
+  const writeReport = (evidencePath: string, type = 'terminal') =>
+    writeFile(path.join(dir, round, 'result.json'), JSON.stringify(report(evidencePath, type)));
 
-  it('validates a captured bundle against an execution requirement', async () => {
-    await bundles();
-    await writeReport('captured');
+  it.each(['terminal', 'text', 'markdown', 'transcript'])(
+    'validates a captured bundle against an execution-backed %s requirement',
+    async (type) => {
+      await bundles();
+      await writeReport('captured', type);
 
-    const result = await validateAcceptanceReport(path.join(dir, round));
+      const result = await validateAcceptanceReport(path.join(dir, round));
 
-    expect(result.errors).toEqual([]);
-    expect(result.valid).toBe(true);
-  });
+      expect(result.errors).toEqual([]);
+      expect(result.valid).toBe(true);
+    },
+  );
 
-  it('refuses a pass backed only by an authored example', async () => {
-    await bundles();
-    await writeReport('authored/terminal.json');
+  it.each(['terminal', 'text', 'markdown', 'transcript'])(
+    'refuses an authored example for an execution-backed %s requirement',
+    async (type) => {
+      await bundles();
+      await writeReport('authored/terminal.json', type);
 
-    const result = await validateAcceptanceReport(path.join(dir, round));
+      const result = await validateAcceptanceReport(path.join(dir, round));
 
-    expect(result.valid).toBe(false);
-    expect(result.errors).toContainEqual(
-      expect.objectContaining({
-        message: expect.stringContaining('"terminal" from a real command execution'),
-      }),
-    );
-  });
+      expect(result.valid).toBe(false);
+      expect(result.errors).toContainEqual(
+        expect.objectContaining({
+          message: expect.stringContaining(`"${type}" from a real command execution`),
+        }),
+      );
+    },
+  );
 
   it('refuses a bundle edited after it was written', async () => {
     await bundles();

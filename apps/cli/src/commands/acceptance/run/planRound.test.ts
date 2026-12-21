@@ -92,6 +92,56 @@ describe('lh acceptance run', () => {
       );
     });
 
+    it.each(['captured', 'authored'] as const)(
+      'checks execution-backed text and markdown with the %s bundle provenance',
+      async (source) => {
+        const requiredEvidence = [
+          { provenance: 'execution', type: 'text' },
+          { provenance: 'execution', type: 'markdown' },
+        ];
+        client.verify.getVerifyState.query.mockResolvedValue({
+          verifyPlan: [{ ...frozenPlan[1], verifierConfig: { requiredEvidence } }],
+          verifyPlanConfirmedAt: '2026-10-12T17:35:52.000Z',
+          verifyRunId: 'plan-run',
+        });
+        const bundle = path.join(h.dir, 'terminal-bundle');
+        if (source === 'captured') {
+          await run(
+            'evidence',
+            'capture',
+            '--out',
+            bundle,
+            '--',
+            process.execPath,
+            '-e',
+            'process.stdout.write("verified")',
+          );
+        } else {
+          await run(
+            'evidence',
+            'import',
+            '--out',
+            bundle,
+            '--input',
+            path.join(h.dir, 'output.txt'),
+            '--source',
+            'authored',
+          );
+        }
+        await writeRound([{ evidence: ['terminal-bundle'], id: 'vci_code', status: 'passed' }]);
+
+        await run('ingest', h.dir, '--operation', 'op-task', '--json');
+
+        expect(result()).toMatchObject({
+          missingEvidence:
+            source === 'captured' ? [] : [{ checkItemId: 'vci_code', types: ['text', 'markdown'] }],
+          publicationStatus: source === 'captured' ? 'complete' : 'partial',
+        });
+        expect(client.verify.ingestResult.mutate).not.toHaveBeenCalled();
+        expect(client.verify.createRun.mutate).not.toHaveBeenCalled();
+      },
+    );
+
     it('does not create a standalone round with an operation token when its plan is missing', async () => {
       vi.stubEnv('LOBEHUB_OPERATION_ID', 'op-task');
       vi.stubEnv(

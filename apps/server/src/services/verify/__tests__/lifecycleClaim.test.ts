@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { terminalRecord } from '@lobechat/utils/verify/terminalEvidence.fixture';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runVerifyAfterEvidenceSubmission, runVerifyOnCompletion } from '../lifecycle';
@@ -341,6 +342,45 @@ describe('runVerifyOnCompletion — verification claim', () => {
     expect(claimVerifying).toHaveBeenCalledTimes(1);
     expect(execute).toHaveBeenCalledTimes(1);
   });
+
+  it.each(['captured', 'authored'] as const)(
+    'reuses only real execution evidence for a text and markdown plan (%s)',
+    async (source) => {
+      findByOperation.mockResolvedValue({
+        ...confirmedRun,
+        plan: [
+          {
+            id: 'c1',
+            required: true,
+            verifierConfig: {
+              requiredEvidence: [
+                { type: 'text', provenance: 'execution' },
+                { type: 'markdown', provenance: 'execution' },
+              ],
+            },
+          },
+        ],
+      });
+      operationFindById.mockResolvedValue(createTaskOperation());
+      const terminal = terminalRecord(
+        source === 'authored'
+          ? {
+              capture: { ...terminalRecord().capture, mode: 'import' },
+              source: { kind: 'authored' },
+            }
+          : {},
+      );
+      evidenceListByRun.mockResolvedValue([
+        { checkItemId: 'c1', metadata: { terminal }, type: 'terminal' },
+      ]);
+      claimEvidenceCollection.mockResolvedValue(true);
+
+      await runVerifyOnCompletion(db, 'u1', params);
+
+      expect(startEvidenceSubmission).toHaveBeenCalledTimes(source === 'captured' ? 0 : 1);
+      expect(execute).toHaveBeenCalledTimes(source === 'captured' ? 1 : 0);
+    },
+  );
 
   it('starts builder evidence collection before judging a task-bound run', async () => {
     operationFindById.mockResolvedValue(createTaskOperation());

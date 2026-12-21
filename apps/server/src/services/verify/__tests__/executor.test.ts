@@ -562,6 +562,57 @@ describe('VerifyExecutorService', () => {
     });
   });
 
+  it('sends captured text and markdown requirements to the judge instead of repeating a repair', async () => {
+    mocks.runEnsureForOperation.mockResolvedValue({
+      id: 'run-1',
+      plan: [
+        {
+          id: 'project',
+          index: 0,
+          required: true,
+          title: 'Project builds',
+          verifierType: 'llm',
+          verifierConfig: {
+            requiredEvidence: [
+              { provenance: 'execution', type: 'text' },
+              { provenance: 'execution', type: 'markdown' },
+            ],
+          },
+        },
+      ],
+      planConfirmedAt: new Date(),
+    });
+    mocks.evidenceListByRun.mockResolvedValue([
+      {
+        checkItemId: 'project',
+        content: 'build completed',
+        metadata: { terminal: terminalRecord() },
+        type: 'terminal',
+      },
+    ]);
+    mocks.resultListByRun.mockReset().mockResolvedValue([]);
+    mocks.aiGenerateObject.mockResolvedValue({
+      confidence: 1,
+      evidence: 'build completed',
+      reasoning: 'verified',
+      verdict: 'passed',
+    });
+
+    await new VerifyExecutorService({} as never, 'user-1').execute({
+      deliverable: 'done',
+      goal: 'ship',
+      modelConfig: { model: 'model', provider: 'provider' },
+      operationId: 'op-1',
+    });
+
+    expect(mocks.aiGenerateObject).toHaveBeenCalledTimes(1);
+    expect(mocks.resultUpdateByCheckItem).not.toHaveBeenCalledWith(
+      'run-1',
+      'project',
+      expect.objectContaining({ verdict: 'uncertain' }),
+    );
+  });
+
   it('gates an execution requirement on provenance and points the repair at a real capture', async () => {
     const plan = [
       {

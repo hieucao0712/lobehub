@@ -1,5 +1,6 @@
-import { runEvidenceGaps } from '@lobechat/const/verify';
-import type { VerifyCheckItem } from '@lobechat/types';
+import { readRequiredEvidence } from '@lobechat/const/verify';
+import type { RequiredEvidenceSpec, VerifyCheckItem } from '@lobechat/types';
+import { type CoverageEvidence, coverageGaps } from '@lobechat/utils/verify/evidenceCoverage';
 import pc from 'picocolors';
 
 import type { TrpcClient } from '../../../api/client';
@@ -106,9 +107,9 @@ export async function ingestIntoPlanRound(
     evidenceCount += uploaded.count;
     inlined += uploaded.inlined;
     failedEvidence.push(...uploaded.failedEvidence.map((failure) => ({ ...failure, checkItemId })));
-    const gaps = coverageGaps(
+    const gaps = planCoverageGaps(
       plan.find((item) => item.id === checkItemId),
-      [...uploaded.types],
+      uploaded.coverage,
     );
     if (gaps.length > 0) {
       missingEvidence.push({ checkItemId, types: gaps });
@@ -117,7 +118,7 @@ export async function ingestIntoPlanRound(
   }
   const unexecuted = plan.filter((item) => !seen.has(item.id));
   for (const item of unexecuted) {
-    const types = coverageGaps(item, []);
+    const types = planCoverageGaps(item, []);
     if (types.length === 0) continue;
     missingEvidence.push({ checkItemId: item.id, types });
     log.warn(`${item.id}: no case; required evidence not published: ${types.join(', ')}.`);
@@ -219,14 +220,17 @@ export async function ingestIntoPlanRound(
 }
 
 /**
- * The verifier's own gate: only `run_evidence` must exist as rows (deliverable
+ * The verifier's own gate: only run evidence must exist as rows (deliverable
  * and task artifacts are resolved by the verifier), and a same-medium artifact
- * (`video` for `gif`, `markdown` for `text`) covers the requirement.
+ * (`video` for `gif`, `terminal` for `markdown`) covers the requirement.
+ * Execution requirements also retain the terminal record's provenance.
  */
-const coverageGaps = (item: VerifyCheckItem | undefined, published: EvidenceType[]) =>
-  runEvidenceGaps(
-    item?.verifierConfig as Record<string, unknown> | undefined,
-    published.map((type) => ({ type })),
+const planCoverageGaps = (item: VerifyCheckItem | undefined, published: CoverageEvidence[]) =>
+  coverageGaps(
+    readRequiredEvidence<RequiredEvidenceSpec>(
+      item?.verifierConfig as Record<string, unknown> | undefined,
+    )?.filter((spec) => !spec.scope || spec.scope === 'run_evidence'),
+    published,
   ) as EvidenceType[];
 
 /**

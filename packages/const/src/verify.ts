@@ -436,15 +436,16 @@ export interface RequiredEvidenceCoverageSpec {
  * A GIF is a run of screenshots, and judges receive it as a frame sheet (see
  * `renderGifFrameSheet`), so it also answers a `screenshot` requirement — a GIF
  * uploaded as `screenshot` is stored as `gif`, which otherwise failed the gate
- * on the very artifact it asked for. `dom_snapshot` and `audio` have no
+ * on the very artifact it asked for. Terminal output is also readable text,
+ * so it covers text, Markdown and transcripts. `dom_snapshot` and `audio` have no
  * substitute.
  */
-const EVIDENCE_SATISFIED_BY: Partial<Record<VerifyEvidenceType, VerifyEvidenceType[]>> = {
+export const EVIDENCE_SATISFIED_BY: Partial<Record<VerifyEvidenceType, VerifyEvidenceType[]>> = {
   gif: ['video'],
-  markdown: ['text', 'transcript'],
+  markdown: ['text', 'transcript', 'terminal'],
   screenshot: ['gif'],
-  text: ['markdown', 'transcript'],
-  transcript: ['text', 'markdown'],
+  text: ['markdown', 'transcript', 'terminal'],
+  transcript: ['text', 'markdown', 'terminal'],
   video: ['gif'],
 };
 
