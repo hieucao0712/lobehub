@@ -30,6 +30,7 @@ import { goalPollDelay, scheduleGoalAdvance } from '../scheduler';
 import { recoveryEligibility } from '../supervisor/policy';
 import { GoalWaitService } from '../wait';
 import { assertOperationOwnsTurn, planAdmission } from './admission';
+import { busyTopicRetry } from './busyTopic';
 import {
   adoptConversationTurn,
   bindTopic,
@@ -135,11 +136,20 @@ export class GoalManagerService {
     return devices.some((device) => device.deviceId === route.deviceId);
   };
 
-  private pause = async (goalId: string, message: string): Promise<GoalTickResult> => {
+  private pause = async (
+    goalId: string,
+    message: string,
+    token?: string,
+  ): Promise<GoalTickResult> => {
     await this.db.transaction(async (db) => {
       const model = new GoalRepository(db, this.userId, this.workspaceId);
       const goal = await model.lockById(goalId);
-      if (goal && activeStatuses.has(goal.status)) {
+      if (
+        goal &&
+        activeStatuses.has(goal.status) &&
+        (!token ||
+          (goal.config?.managerState?.token === token && goal.config.managerState.topicBusy))
+      ) {
         await model.updateStatus(goalId, 'paused');
         // The system paused it (a spent turn budget, an unconfirmed main Agent
         // turn), so the timeline must not file it as the owner's pause.
@@ -147,6 +157,32 @@ export class GoalManagerService {
       }
     });
     return { goalId, outcome: 'no_progress', message };
+  };
+
+  private waitForBusyTopic = async (graph: GoalGraphSnapshot): Promise<GoalTickResult | null> => {
+    const state = graph.goal.config?.managerState;
+    if (!state?.topicBusy || state.topicBusy.topicId !== state.topicId) return null;
+    const topics = new TopicModel(this.db, this.userId, this.workspaceId);
+    const topic = await topics.findById(state.topicId);
+    if (topic?.agentId !== graph.goal.agentId) return null;
+    const marker = topic.metadata?.runningOperation;
+    if (!marker || !(await topics.isRunningOperationAlive(this.db, marker))) return null;
+    const operation = await new AgentOperationModel(
+      this.db,
+      this.userId,
+      this.workspaceId,
+    ).findById(marker.operationId);
+    const message = `Planning topic ${state.topicId} is held by ${marker.operationId} (${operation?.status ?? 'unconfirmed'})`;
+    if (busyTopicRetry(state).paused)
+      return this.pause(
+        graph.goal.id,
+        `${message}; the busy-topic wait timed out. Resume after the topic is available`,
+        state.token,
+      );
+    const waiting = await this.wait(graph.goal.id, message, state.topicBusy.since);
+    return operation?.status === 'waiting_for_human'
+      ? { ...waiting, outcome: 'waiting_human' }
+      : waiting;
   };
 
   /**
@@ -158,8 +194,9 @@ export class GoalManagerService {
    * timeout in `execAgent`. That person's decision settles it the way
    * `confirmTurnExit` does once the dispatch is known to be over: it returned
    * without a run (`dispatchReturnedWithoutRun`) or was refused its topic
-   * reservation (`dispatchNeverStarted`) and the turn is past the turn timeout,
-   * or no outcome was recorded and the turn is older than any request could
+   * reservation (`dispatchNeverStarted`). A failed dispatch without a confirmed
+   * refusal must be past the turn timeout, or an unrecorded outcome must be
+   * older than any request could
    * run. Otherwise such a Goal could never be closed from the product. A
    * turn that did get an operation id (or was adopted from a local run) may be
    * live without a row, so it keeps refusing; should a dispatch still return
@@ -180,10 +217,9 @@ export class GoalManagerService {
       options?.ownerConfirmsExit &&
       !state.operationId &&
       !state.adopted &&
-      Date.now() - Date.parse(state.startedAt) >
-        (state.dispatchReturnedWithoutRun || state.dispatchNeverStarted
-          ? TIMEOUT_MS
-          : STRANDED_DISPATCH_MS)
+      (state.dispatchNeverStarted ||
+        Date.now() - Date.parse(state.startedAt) >
+          (state.dispatchReturnedWithoutRun ? TIMEOUT_MS : STRANDED_DISPATCH_MS))
     ) {
       // Decide again under the goal row lock the dispatch records its
       // operation id under: a straggling `execAgent` may have written its run
@@ -353,24 +389,16 @@ export class GoalManagerService {
       // submitted plan is the only settlement the server can observe.
       const settledLocally = !!state.adopted && !operation && !!state.submitted;
       // A dispatched turn never ran when its dispatch was refused the topic
-      // reservation — the verdict `recordUnstartedDispatch` stored from the
-      // error itself. That refusal comes before the planning message or any
-      // operation is written, and the planning topic can be the owner's busy
-      // conversation, which is how a turn gets stuck. With no run to confirm,
-      // settle it like a turn that exited without a plan instead of pausing:
-      // pausing left the Goal stuck for good, because every resume re-read this
-      // same turn and paused again.
+      // reservation. New refusals release the turn when recording the error;
+      // recover older receipts here too. The refusal precedes any message or
+      // operation write, so there is no execution timeout to wait out.
       //
       // Nothing is inferred from rows: a missing operation row proves nothing
       // (the runtime keeps going when that insert fails), and a missing planning
       // message may be one the owner deleted or one a still-pending call has not
       // written yet. Every other turn still pauses as unconfirmed; the owner can
       // confirm its exit on resume. An adopted turn is exempt.
-      const neverStarted =
-        !state.adopted &&
-        !operation &&
-        !!state.dispatchNeverStarted &&
-        Date.now() - Date.parse(state.startedAt) > TIMEOUT_MS;
+      const neverStarted = !state.adopted && !operation && !!state.dispatchNeverStarted;
       if (
         !settledLocally &&
         !neverStarted &&
@@ -400,12 +428,14 @@ export class GoalManagerService {
           ...current,
           operationId: operation?.id ?? state.operationId,
           consumed: true,
+          ...(neverStarted && { turns: Math.max(0, current.turns - 1) }),
         };
         const cleared = {
           failedTurns: undefined,
           offlineDevice: undefined,
           offlineTurns: undefined,
           retryAfter: undefined,
+          topicBusy: undefined,
         };
         // A committed plan is progress whatever the run's ending; only an errored
         // turn that committed nothing gates the next dispatch.
@@ -537,6 +567,8 @@ export class GoalManagerService {
       const blocked = await this.uninvitedTurnBlocked(graph, unfinished, tasks);
       if (blocked) return null;
     }
+    const busy = await this.waitForBusyTopic(graph);
+    if (busy) return busy;
     if (
       (state?.turns ?? 0) >= (policy.maxTurns ?? DEFAULT_MANAGER_MAX_TURNS) ||
       (await budgetBlocked(this.ctx, graph))
@@ -636,6 +668,9 @@ export class GoalManagerService {
         // Failure streaks span turns; settling a turn that did not error resets them.
         ...(freshState?.failedTurns && { failedTurns: freshState.failedTurns }),
         ...(freshState?.offlineTurns && { offlineTurns: freshState.offlineTurns }),
+        ...(freshState?.topicBusy?.topicId === topicId && {
+          topicBusy: freshState.topicBusy,
+        }),
         reviewSnapshot: reviews.hash,
         topicId,
         turns: (state?.turns ?? 0) + 1,
@@ -722,7 +757,11 @@ export class GoalManagerService {
         if (!fresh) return true;
         const current = fresh.config?.managerState;
         if (current?.token !== claimed.token) return true;
-        await saveManagerState(db, goal.id, { ...current, operationId: result.operationId });
+        await saveManagerState(db, goal.id, {
+          ...current,
+          operationId: result.operationId,
+          topicBusy: undefined,
+        });
         return !!current.consumed && !current.operationId;
       });
       if (orphaned && result.operationId) lateRun = result.operationId;
@@ -743,9 +782,18 @@ export class GoalManagerService {
           declineRefused,
         ).catch((saveError) => {
           console.error('[goal:manager] failed to record the refused dispatch', saveError);
-          return false;
+          return undefined;
         });
-        if (recorded && declineRefused) return null;
+        if (recorded) {
+          if (recorded.paused)
+            return { goalId: goal.id, outcome: 'no_progress', message: recorded.message };
+          if (declineRefused) return null;
+          return this.wait(
+            goal.id,
+            'Planning topic is busy; the unused turn was released for retry',
+            recorded.since,
+          );
+        }
       } else if (!returned) {
         await this.recordReturnedWithoutRun(goal.id, claimed.token).catch((saveError) =>
           console.error('[goal:manager] failed to record the failed dispatch', saveError),
@@ -834,19 +882,35 @@ export class GoalManagerService {
   };
 
   /**
-   * Mark a turn whose dispatch was refused its topic reservation as never
-   * started; `settle` also consumes it, for a caller that will not wait it out.
+   * A refused reservation never ran: release its ownership and refund the turn
+   * immediately. Ordinary planning retries after a short delay; a takeover
+   * declines so its caller can fall back to the existing coordinator path.
    */
   private recordUnstartedDispatch = async (goalId: string, token: string, settle: boolean) =>
     this.db.transaction(async (db) => {
       const fresh = await new GoalRepository(db, this.userId, this.workspaceId).lockById(goalId);
-      if (fresh?.config?.managerState?.token !== token) return false;
+      if (fresh?.config?.managerState?.token !== token) return;
+      const current = fresh.config.managerState;
+      if (current.consumed) return;
+      const retry = busyTopicRetry(current);
+      const { since } = retry;
+      const paused = !settle && retry.paused;
+      const message = `Planning topic ${current.topicId} stayed busy; resume after the topic is available`;
       await saveManagerState(db, goalId, {
-        ...fresh.config.managerState,
+        ...current,
         dispatchNeverStarted: true,
-        ...(settle && { consumed: true }),
+        consumed: true,
+        turns: Math.max(0, current.turns - 1),
+        topicBusy: { since, topicId: current.topicId },
+        ...(!settle && {
+          retryAfter: retry.retryAfter,
+        }),
       });
-      return true;
+      if (paused && activeStatuses.has(fresh.status)) {
+        await new GoalRepository(db, this.userId, this.workspaceId).updateStatus(goalId, 'paused');
+        await this.coordinatorGraph(db).recordGoalStatus(goalId, fresh.status, 'paused', message);
+      }
+      return { message, paused, since };
     });
 
   /** The verdict `submit` would reach right now; see `admission.ts`. */

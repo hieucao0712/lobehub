@@ -1536,7 +1536,7 @@ describe('CLI main Agent planning', () => {
     expect(vi.mocked(AiAgentService.prototype.execAgent)).toHaveBeenCalledTimes(1);
   });
 
-  it('replaces a timed-out turn that never started instead of pausing on it', async () => {
+  it('retries a refused turn after a short delay without charging it', async () => {
     // A refused topic reservation — the planning topic was busy — is raised
     // before the planning message or any operation is written.
     const original = vi.mocked(AiAgentService.prototype.execAgent).getMockImplementation()!;
@@ -1547,14 +1547,13 @@ describe('CLI main Agent planning', () => {
     expect(op).toBeUndefined();
     expect((await model().findById(id))!.config!.managerState!.dispatchNeverStarted).toBe(true);
 
-    const now = Date.now();
-    vi.spyOn(Date, 'now').mockReturnValue(now + 21 * 60_000);
-    expect((await service().tick(id)).outcome).toBe('advanced');
+    expect((await service().tick(id)).outcome).toBe('waiting_external');
     const settled = (await model().findById(id))!;
     expect(settled.status).toBe('running');
     expect(settled.config!.managerState!.token).toBe(state.token);
     expect(settled.config!.managerState!.consumed).toBe(true);
 
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(state.retryAfter!) + 1);
     vi.mocked(AiAgentService.prototype.execAgent).mockImplementation(original);
     expect((await service().tick(id)).outcome).toBe('waiting_external');
     const next = (await model().findById(id))!.config!.managerState!;

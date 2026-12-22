@@ -388,6 +388,8 @@ export interface GoalManagerState {
     taskId?: string;
   };
   token: string;
+  /** Continuous wait for a busy planning topic, preserved across refused dispatches. */
+  topicBusy?: { since: string; topicId: string };
   topicId: string;
   turns: number;
   wait?: GoalManagerWait;

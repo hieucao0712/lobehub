@@ -10,6 +10,7 @@ import { assertGoalNotArchived } from '../archiveGuard';
 import { GoalAssignmentService } from '../assignment';
 import { GOAL_ACCEPTANCE_TASK_TITLE, TERMINAL_NODE_STATUSES } from '../decideNextMove';
 import { GoalManagerService } from '../manager';
+import { saveManagerState } from '../manager/turnState';
 import { resolveOperationLeaseTimeout } from '../recoveryPolicy';
 import { isGoalReportNode } from '../report';
 import { GoalSupervisorService } from '../supervisor';
@@ -308,6 +309,13 @@ export const resume = async (ctx: GoalServiceContext, goalId: string) => {
     }
     await model.updatePauseReason(goalId, undefined);
     if (current.status === status) return current;
+    if (current.config?.managerState?.topicBusy) {
+      await saveManagerState(tx, goalId, {
+        ...current.config.managerState,
+        topicBusy: undefined,
+        retryAfter: undefined,
+      });
+    }
     const updated = await model.updateStatus(goalId, status);
     await new GoalGraphModel(tx, ctx.userId, ctx.workspaceId)
       .recordGoalStatus(goalId, current.status, status, 'resumed by user')

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getTestDB } from '@/database/core/getTestDB';
+import { AgentOperationModel } from '@/database/models/agentOperation';
 import { GoalModel } from '@/database/models/goal';
 import {
   agentOperations,
@@ -19,6 +20,8 @@ import { AiAgentService } from '@/server/services/aiAgent';
 import { TopicStartReservationError } from '@/server/services/aiAgent/topicStartReservation';
 
 import { GoalService } from './index';
+import { GoalManagerService } from './manager';
+import { BUSY_TOPIC_TIMEOUT_MS } from './manager/busyTopic';
 import * as scheduler from './scheduler';
 
 vi.mock('@/database/core/db-adaptor', () => ({ getServerDB: () => db }));
@@ -74,6 +77,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   for (const table of [goalEdges, goalEvents, goalNodes, goals, agentOperations, messages, topics])
     await db.delete(table);
@@ -100,7 +104,7 @@ describe('GoalManagerService with a planning turn whose dispatch never wrote a r
   // The planning topic was busy, so the dispatch was refused its reservation
   // before the planning message or any operation was written — the call has
   // returned, so the turn is over just like a dispatch that failed outright.
-  it('lets the owner close the goal once a dispatch refused its topic is past the turn timeout', async () => {
+  it('releases a refused topic dispatch immediately so the owner can close the goal', async () => {
     const goalId = await managedGoal();
     vi.spyOn(AiAgentService.prototype, 'execAgent').mockRejectedValue(
       new TopicStartReservationError('Topic tpc remained busy while starting operation x'),
@@ -108,21 +112,225 @@ describe('GoalManagerService with a planning turn whose dispatch never wrote a r
     await service().tick(goalId);
     const receipt = (await model().findById(goalId))!.config!.managerState!;
     expect(receipt.dispatchNeverStarted).toBe(true);
-    expect(receipt.consumed).toBeFalsy();
+    expect(receipt.consumed).toBe(true);
+    expect(receipt.turns).toBe(0);
 
-    await editReceipt(goalId, { startedAt: hoursAgo(2) });
     expect((await service().close(goalId, 'achieved')).status).toBe('achieved');
     expect((await model().findById(goalId))!.config!.managerState!.consumed).toBe(true);
   });
 
-  it('still refuses a dispatch refused its topic while it is inside the turn timeout', async () => {
+  it('defers busy-topic retries without spending turns and gives the next run planning ownership', async () => {
+    const goalId = await managedGoal();
+    const dispatch = vi.spyOn(AiAgentService.prototype, 'execAgent');
+    dispatch.mockRejectedValue(
+      new TopicStartReservationError('Topic tpc remained busy while starting operation x'),
+    );
+    await service().tick(goalId);
+    const refused = (await model().findById(goalId))!.config!.managerState!;
+    expect(refused).toMatchObject({ consumed: true, dispatchNeverStarted: true, turns: 0 });
+    expect(Date.parse(refused.retryAfter!)).toBeGreaterThan(Date.now());
+
+    expect((await service().tick(goalId)).outcome).toBe('waiting_external');
+    expect(dispatch).toHaveBeenCalledTimes(1);
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await editReceipt(goalId, { retryAfter: new Date(0).toISOString() });
+      await service().tick(goalId);
+      expect((await model().findById(goalId))!.config!.managerState).toMatchObject({
+        consumed: true,
+        turns: 0,
+      });
+      expect((await model().findById(goalId))!.status).toBe('running');
+    }
+
+    dispatch.mockImplementation(async (params) => {
+      await new AgentOperationModel(db, userId).recordStart({
+        agentId,
+        appContext: { sourceMessageId: params.clientIds!.userMessageId },
+        operationId: 'op-topic-free',
+        topicId: params.appContext!.topicId!,
+      });
+      return started(params, 'op-topic-free') as never;
+    });
+    await editReceipt(goalId, { retryAfter: new Date(0).toISOString() });
+    expect((await service().tick(goalId)).outcome).toBe('waiting_external');
+    const current = (await model().findById(goalId))!.config!.managerState!;
+    expect(current.turns).toBe(1);
+    expect(current.token).not.toBe(refused.token);
+    expect(current.operationId).toBe('op-topic-free');
+    expect(current.topicBusy).toBeUndefined();
+    const admission = await new GoalManagerService(db, userId).admission(goalId, {
+      operationId: 'op-topic-free',
+      token: current.token,
+    });
+    expect(admission.admission.ok).toBe(true);
+    expect(dispatch.mock.calls.at(-1)![0].prompt).toContain(
+      '<previousTurn outcome="never_started" />',
+    );
+  });
+
+  it('settles a legacy refused turn without waiting for the execution timeout', async () => {
     const goalId = await managedGoal();
     vi.spyOn(AiAgentService.prototype, 'execAgent').mockRejectedValue(
       new TopicStartReservationError('Topic tpc remained busy while starting operation x'),
     );
     await service().tick(goalId);
+    await editReceipt(goalId, { consumed: false, retryAfter: undefined, turns: 1 });
 
-    await expect(service().close(goalId, 'achieved')).rejects.toThrow(/not closed/);
+    expect((await service().tick(goalId)).outcome).toBe('advanced');
+    expect((await model().findById(goalId))!.config!.managerState).toMatchObject({
+      consumed: true,
+      turns: 0,
+    });
+  });
+
+  it('preserves the busy wait and backs off across repeated refused dispatches', async () => {
+    const goalId = await managedGoal();
+    const dispatch = vi
+      .spyOn(AiAgentService.prototype, 'execAgent')
+      .mockRejectedValue(new TopicStartReservationError('Topic remains busy'));
+    await service().tick(goalId);
+    const first = (await model().findById(goalId))!.config!.managerState!;
+    const now = Date.parse(first.topicBusy!.since) + 120_000;
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+
+    await service().tick(goalId);
+    const next = (await model().findById(goalId))!.config!.managerState!;
+    expect(next.topicBusy).toEqual(first.topicBusy);
+    expect(next.turns).toBe(0);
+    expect(Date.parse(next.retryAfter!) - now).toBe(12_000);
+    expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('pauses repeated reservation failures at the deadline and resumes with a fresh wait', async () => {
+    const goalId = await managedGoal();
+    const dispatch = vi
+      .spyOn(AiAgentService.prototype, 'execAgent')
+      .mockRejectedValue(new TopicStartReservationError('Topic remains busy'));
+    await service().tick(goalId);
+    const first = (await model().findById(goalId))!.config!.managerState!;
+    const now = Date.parse(first.topicBusy!.since) + BUSY_TOPIC_TIMEOUT_MS;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+
+    expect((await service().tick(goalId)).outcome).toBe('no_progress');
+    const paused = (await model().findById(goalId))!;
+    expect(paused.status).toBe('paused');
+    expect(paused.config!.managerState).toMatchObject({ consumed: true, turns: 0 });
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    await service().tick(goalId);
+    expect(dispatch).toHaveBeenCalledTimes(2);
+
+    await service().resume(goalId);
+    expect((await model().findById(goalId))!.config!.managerState!.topicBusy).toBeUndefined();
+    await service().tick(goalId);
+    const resumed = (await model().findById(goalId))!.config!.managerState!;
+    expect(Date.parse(resumed.topicBusy!.since)).toBeGreaterThan(
+      Date.parse(first.topicBusy!.since),
+    );
+    expect((await model().findById(goalId))!.status).toBe('running');
+  });
+
+  it.each([
+    ['waiting_for_human', 'waiting_human'],
+    ['waiting_for_async_tool', 'waiting_external'],
+  ] as const)(
+    'waits on a topic held by %s without dispatching another agent',
+    async (status, outcome) => {
+      const goalId = await managedGoal();
+      const dispatch = vi
+        .spyOn(AiAgentService.prototype, 'execAgent')
+        .mockRejectedValue(new TopicStartReservationError('Topic remains busy'));
+      await service().tick(goalId);
+      const state = (await model().findById(goalId))!.config!.managerState!;
+      const operations = new AgentOperationModel(db, userId);
+      await operations.recordStart({ agentId, operationId: 'topic-owner', topicId: state.topicId });
+      await db.update(agentOperations).set({ status }).where(eq(agentOperations.id, 'topic-owner'));
+      await db
+        .update(topics)
+        .set({
+          metadata: {
+            runningOperation: { assistantMessageId: 'owner-message', operationId: 'topic-owner' },
+          },
+        })
+        .where(eq(topics.id, state.topicId));
+      const clock = vi
+        .spyOn(Date, 'now')
+        .mockReturnValue(Date.parse(state.topicBusy!.since) + 120_000);
+
+      expect(await service().tick(goalId)).toMatchObject({
+        outcome,
+        message: expect.stringContaining(status),
+      });
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      expect(scheduler.scheduleGoalAdvance).toHaveBeenLastCalledWith(
+        expect.objectContaining({ delay: 12 }),
+      );
+
+      clock.mockReturnValue(Date.parse(state.topicBusy!.since) + BUSY_TOPIC_TIMEOUT_MS);
+      expect((await service().tick(goalId)).outcome).toBe('no_progress');
+      expect((await model().findById(goalId))!.status).toBe('paused');
+      expect((await operations.findById('topic-owner'))!.status).toBe(status);
+      expect(dispatch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('does not restart a refused dispatch after the goal is closed', async () => {
+    const goalId = await managedGoal();
+    const dispatch = vi
+      .spyOn(AiAgentService.prototype, 'execAgent')
+      .mockRejectedValue(new TopicStartReservationError('Topic remains busy'));
+    await service().tick(goalId);
+    await service().close(goalId, 'canceled');
+    await editReceipt(goalId, { retryAfter: new Date(0).toISOString() });
+    await service().tick(goalId);
+    expect((await model().findById(goalId))!.status).toBe('canceled');
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('dispatches a fresh planning turn once the topic owner finishes', async () => {
+    const goalId = await managedGoal();
+    const dispatch = vi
+      .spyOn(AiAgentService.prototype, 'execAgent')
+      .mockRejectedValue(new TopicStartReservationError('Topic remains busy'));
+    await service().tick(goalId);
+    const state = (await model().findById(goalId))!.config!.managerState!;
+    const operations = new AgentOperationModel(db, userId);
+    await operations.recordStart({
+      agentId,
+      operationId: 'previous-owner',
+      topicId: state.topicId,
+    });
+    await db
+      .update(topics)
+      .set({
+        metadata: {
+          runningOperation: { assistantMessageId: 'owner-message', operationId: 'previous-owner' },
+        },
+      })
+      .where(eq(topics.id, state.topicId));
+    await editReceipt(goalId, { retryAfter: new Date(0).toISOString() });
+    await service().tick(goalId);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+
+    await db
+      .update(agentOperations)
+      .set({ status: 'done' })
+      .where(eq(agentOperations.id, 'previous-owner'));
+    dispatch.mockImplementation(async (params) => {
+      await operations.recordStart({
+        agentId,
+        appContext: { sourceMessageId: params.clientIds!.userMessageId },
+        operationId: 'fresh-planner',
+        topicId: params.appContext!.topicId!,
+      });
+      return started(params, 'fresh-planner') as never;
+    });
+    await service().tick(goalId);
+    const next = (await model().findById(goalId))!.config!.managerState!;
+    expect(next).toMatchObject({ operationId: 'fresh-planner', turns: 1 });
+    expect(next.topicBusy).toBeUndefined();
+    expect(dispatch).toHaveBeenCalledTimes(2);
   });
 
   it('refuses to settle a turn whose dispatch may still be pending', async () => {
