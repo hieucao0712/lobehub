@@ -1,5 +1,9 @@
 import { isCheckWaivedByDispute, isDraftVerifyRun } from '@lobechat/const/verify';
-import type { VerifyCheckResultMetadata, VerifyRunMetadata } from '@lobechat/types';
+import type {
+  VerifyCheckItem,
+  VerifyCheckResultMetadata,
+  VerifyRunMetadata,
+} from '@lobechat/types';
 
 import { GoalModel } from '@/database/models/goal';
 import { VerifyEvidenceModel } from '@/database/models/verifyEvidence';
@@ -9,6 +13,8 @@ import type { LobeChatDatabase } from '@/database/type';
 import { AcceptanceService, buildAcceptanceCheckUnion } from './acceptanceService';
 import { mapWithConcurrency } from './concurrency';
 import { resolveGoalReviewModelConfig } from './goalReviewModelConfig';
+import { roundsForRequirement } from './requirementRounds';
+import { hashConfig } from './resultSnapshot';
 import {
   GATE_REVIEW_MAX_VISUALS,
   REVIEW_PREDICT_CONCURRENCY,
@@ -32,6 +38,18 @@ const namedBlocker = (error: unknown): string | undefined => {
   const message = error instanceof Error ? error.message : undefined;
   return Object.values(REVIEW_BLOCKERS).find((blocker) => blocker === message);
 };
+
+const checkContract = (item: VerifyCheckItem) =>
+  hashConfig({
+    title: item.title,
+    description: item.description,
+    definition: item.definition,
+    documentId: item.documentId,
+    resourceSnapshot: item.resourceSnapshot,
+    required: item.required,
+    verifierType: item.verifierType,
+    verifierConfig: item.verifierConfig,
+  });
 
 /** Called under the verify run's task-drive claim, before completing a Goal task. */
 export const reviewGoalDelivery = async (
@@ -69,7 +87,7 @@ export const reviewGoalDelivery = async (
     // carried forward — a passing delivery rejected for "current evidence" it had
     // just submitted. Judge the chain up to the round that settled.
     const reviewedRoundIndex = runs.find((round) => round.id === run.id)?.roundIndex;
-    const confirmed = runs.filter(
+    const confirmed = roundsForRequirement(runs, acceptance.metadata).filter(
       (round) =>
         !isDraftVerifyRun(round) &&
         (reviewedRoundIndex == null || (round.roundIndex ?? 0) <= reviewedRoundIndex),
@@ -138,13 +156,24 @@ export const reviewGoalDelivery = async (
       if (rank[next] > rank[review.status]) review.status = next;
     };
     await mapWithConcurrency(checks, REVIEW_PREDICT_CONCURRENCY, async (check) => {
+      if (
+        check.result?.userDecision === 'accepted' ||
+        check.result?.userDecision === 'overridden'
+      ) {
+        const original = confirmed
+          .find((round) => round.id === check.result?.verifyRunId)
+          ?.plan?.find((item) => item.id === check.result?.checkItemId);
+        if (
+          check.carriedFromRound === undefined ||
+          (original && check.planItem && checkContract(original) === checkContract(check.planItem))
+        )
+          return;
+      }
       if (!check.result || check.carriedFromRound !== undefined) {
         escalate('rejected');
         feedback.push(`${check.title}: Submit current evidence for this required check.`);
         return;
       }
-      if (check.result.userDecision === 'accepted' || check.result.userDecision === 'overridden')
-        return;
       // An explicit rejection outranks a panel waiver. `reviewChecks` accepts a
       // per-check decision at any lifecycle state and writes `rejected` without
       // clearing the dispute, so both can coexist: the user rejecting the check

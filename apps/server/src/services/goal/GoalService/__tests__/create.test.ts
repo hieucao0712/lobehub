@@ -212,6 +212,7 @@ describe('GoalService', () => {
     ).createCriteriaFromDrafts([
       { onFail: 'manual', required: true, title: 'Replacement criterion', verifierType: 'agent' },
     ]);
+    await taskModel.updateStatus(acceptanceTaskCreated.taskId!, 'paused');
     await service.setAcceptanceCriteria(graph.goal.id, [replacementId]);
 
     const goal = (await service.graph(graph.goal.id)).goal;

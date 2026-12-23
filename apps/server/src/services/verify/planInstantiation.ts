@@ -11,6 +11,7 @@ import { reviewIdOfTask } from '@/server/services/acceptanceReview/roundContext'
 import { AcceptanceService, buildAcceptanceCheckUnion } from './acceptanceService';
 import { VerifyPlanGeneratorService } from './planGenerator';
 import { attachTaskRunToAcceptance, resolveTaskAcceptance } from './taskAcceptance';
+import { roundsForRequirement } from './requirementRounds';
 import { releaseUndeliveredRound } from './undeliveredRound';
 
 const log = debug('lobe-server:verify-plan-instantiation');
@@ -118,7 +119,7 @@ const instantiatePlan = async (
       const { results, runs } = await service.loadRounds(acceptance.id);
       const previous = new Map(
         buildAcceptanceCheckUnion(
-          runs.map((run) => ({
+          roundsForRequirement(runs, acceptance.metadata).map((run) => ({
             results: results.filter((result) => result.verifyRunId === run.id),
             run,
           })),
@@ -145,7 +146,7 @@ const instantiatePlan = async (
       const service = new AcceptanceService(db, userId, workspaceId);
       const { results, runs } = await service.loadRounds(acceptance.id);
       const previousPlan = buildAcceptanceCheckUnion(
-        runs.map((run) => ({
+        roundsForRequirement(runs, acceptance.metadata).map((run) => ({
           results: results.filter((result) => result.verifyRunId === run.id),
           run,
         })),

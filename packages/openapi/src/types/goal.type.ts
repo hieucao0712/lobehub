@@ -136,12 +136,16 @@ export type UpdateGoalBudget = z.infer<typeof UpdateGoalBudgetSchema>;
 
 export const UpdateGoalRequestSchema = z
   .object({
+    criteriaIds: z.array(z.string().min(1)).optional(),
     budget: UpdateGoalBudgetSchema.optional(),
     /** Rewrites the "what counts as done" text every task's context reads. */
     requirement: z.string().min(1).optional(),
   })
   .refine((value) => value.budget !== undefined || value.requirement !== undefined, {
     message: 'Provide at least one of `requirement` or `budget`',
+  })
+  .refine((value) => value.criteriaIds === undefined || value.requirement !== undefined, {
+    message: 'criteriaIds must accompany an explicit requirement edit',
   });
 export type UpdateGoalRequest = z.infer<typeof UpdateGoalRequestSchema>;
 
@@ -287,6 +291,7 @@ export const GoalConfigSchema = z
   .object({
     acceptance: z
       .object({
+        contractUpdatedAt: dateTimeSchema.optional(),
         /** Verify criteria that gate terminal acceptance. */
         criteriaIds: z.array(z.string()).optional(),
         /** Numeric clauses the measured-acceptance gate reads. */

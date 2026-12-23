@@ -57,20 +57,7 @@ export const addEdge = async (
   return edge;
 };
 
-/**
- * Edit the goal's standing acceptance requirement in place. The next
- * coordinator move and every later dispatched Task read the updated text;
- * an already-running Task keeps the contract it was dispatched with.
- */
-export const updateRequirement = async (
-  ctx: GoalServiceContext,
-  goalId: string,
-  requirement: string,
-) => {
-  const goal = await ctx.goalModel.update(goalId, { requirement });
-  if (!goal) throw new TRPCError({ code: 'NOT_FOUND', message: 'Goal not found' });
-  return goal;
-};
+export { updateRequirement } from './requirement';
 
 /**
  * Rename the goal. Only the label changes: the requirement and the Tasks already

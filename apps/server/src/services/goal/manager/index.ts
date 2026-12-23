@@ -303,7 +303,8 @@ export class GoalManagerService {
     // Already answered: a takeover turn that ran for THIS problem has had its say,
     // so handing it over again would buy the same plan instead of asking a person.
     // `answeredProblem` is what the caller attaches to the gate.
-    if (answeredProblem(graph.goal.config?.managerState)?.key === problemKey(problem)) return null;
+    if (answeredProblem(graph.goal.config?.managerState)?.key === problemKey(problem, graph))
+      return null;
     const settled = await this.settleInFlight(graph);
     if (settled) return settled;
     return this.startTurn(graph, problem);
@@ -658,7 +659,7 @@ export class GoalManagerService {
       const next: GoalManagerState = {
         ...(problem
           ? {
-              problem: problemKey(problem),
+              problem: problemKey(problem, current),
               ...(problem.kind && { problemKind: problem.kind }),
               ...(problem.taskId && { problemTaskId: problem.taskId }),
             }

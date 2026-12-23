@@ -241,8 +241,8 @@ class GoalService {
     title: string;
   }) => lambdaClient.goal.addNode.mutate(params);
 
-  updateRequirement = async (id: string, requirement: string) =>
-    lambdaClient.goal.updateRequirement.mutate({ id, requirement });
+  updateRequirement = async (id: string, requirement: string, criteriaIds?: string[]) =>
+    lambdaClient.goal.updateRequirement.mutate({ id, requirement, criteriaIds });
 
   updateTitle = async (id: string, title: string) =>
     lambdaClient.goal.updateTitle.mutate({ id, title });

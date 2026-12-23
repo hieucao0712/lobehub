@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { failureSignature, isVerificationStalled } from './verificationStall';
+import { failureSignature, isVerificationStalled } from './verificationFailure';
 
 const plan = [
   { id: 'c1', required: true, title: 'Input reaches the game' },
@@ -119,6 +119,48 @@ describe('isVerificationStalled', () => {
       isVerificationStalled([
         { results: [failed('c1'), passed('c2')], round: round('failed') },
         { results: [passed('c1'), failed('c2')], round: round('failed') },
+      ]),
+    ).toBe(false);
+  });
+
+  it('detects the same rejected criterion despite new wording and round-local ids', () => {
+    const rejected = (id: string, feedback: string) => ({
+      ...round('passed', {
+        goalReview: {
+          feedback,
+          predictionIds: [],
+          rejectedChecks: [{ checkItemId: id, feedback }],
+          status: 'rejected',
+        },
+        taskDrivenAt: 'settled',
+      }),
+      plan: [{ ...plan[0], id, sourceCriterionId: 'canonical-layout' }],
+    });
+
+    expect(
+      isVerificationStalled([
+        { results: [], round: rejected('first-layout', 'Attach the responsive screenshots.') },
+        { results: [], round: rejected('second-layout', 'The responsive proof is still missing.') },
+      ]),
+    ).toBe(true);
+  });
+
+  it('allows recovery when the rejected criteria change', () => {
+    const rejected = (checkItemId: string) =>
+      round('passed', {
+        goalReview: {
+          feedback: 'Missing evidence',
+          predictionIds: [],
+          rejectedChecks: [{ checkItemId, feedback: 'Missing evidence' }],
+          status: 'rejected',
+        },
+        taskDrivenAt: 'settled',
+      });
+
+    expect(
+      isVerificationStalled([
+        { results: [], round: rejected('c1') },
+        { results: [], round: rejected('c2') },
       ]),
     ).toBe(false);
   });

@@ -174,6 +174,8 @@ export interface AcceptanceCheckGroup {
 /** Generic acceptance extension bag for cross-subject state we have not modeled yet. */
 export interface AcceptanceMetadata {
   [key: string]: unknown;
+  /** New Goal requirements start a new checklist history without deleting old rounds. */
+  requirementUpdatedAt?: string;
   /** Current checklist organization; frozen plans, results and reviews keep their original IDs. */
   checkGrouping?: { groups: AcceptanceCheckGroup[]; version: number };
   /**

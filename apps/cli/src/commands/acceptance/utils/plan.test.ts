@@ -66,6 +66,31 @@ describe('screenProgrammaticTestChecks', () => {
 
     expect(planFromResult(result, droppedIds)!.map((item) => item.id)).toEqual(['c1']);
   });
+
+  it('keeps delivery evidence when the method explicitly excludes rerunning gates', () => {
+    const { droppedIds } = screenProgrammaticTestChecks({
+      cases: [{ id: 'responsive', name: 'Responsive layout', status: 'pass' }],
+      plan: [
+        {
+          id: 'responsive',
+          title: 'Responsive layout',
+          method: 'Inspect the existing screenshots. Do not rerun tests, type-check or lint.',
+        },
+      ],
+    });
+
+    expect([...droppedIds]).toEqual([]);
+  });
+
+  it('still drops an executable gate after an excluded gate', () => {
+    const { droppedIds } = screenProgrammaticTestChecks({
+      plan: [
+        { id: 'gate', title: 'Quality', method: 'Do not run lint. Run bun run check --type.' },
+      ],
+    });
+
+    expect([...droppedIds]).toEqual(['gate']);
+  });
 });
 
 describe('planFromResult — plan item normalization', () => {

@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { LobeChatDatabase } from '@/database/type';
 
-import type * as AcceptanceServiceModule from '../acceptanceService';
 import { reviewGoalDelivery } from '../goalReview';
 
 const mocks = vi.hoisted(() => ({
@@ -31,8 +30,8 @@ vi.mock('@/database/models/verifyRun', () => ({
     return { findByOperation: mocks.run, setMetadata: mocks.metadata };
   }),
 }));
-vi.mock('../acceptanceService', async (original) => ({
-  ...(await original<typeof AcceptanceServiceModule>()),
+vi.mock('../acceptanceService', async () => ({
+  ...(await import('@lobechat/utils/verify/acceptanceCheckUnion')),
   AcceptanceService: vi.fn(function () {
     return {
       acceptanceModel: { findById: mocks.acceptance },
@@ -310,6 +309,53 @@ describe('Goal automatic Acceptance review', () => {
     mocks.reviewModel.mockResolvedValue(undefined);
     expect((await reviewGoalDelivery(db, 'u1', 't1', 'op1'))?.status).toBe('passed');
     expect(mocks.reviewModel).not.toHaveBeenCalled();
+  });
+
+  it('honors a human approval carried from an earlier round of the same requirement', async () => {
+    mocks.run.mockResolvedValue({ id: 'r2', acceptanceId: 'a1' });
+    mocks.rounds.mockResolvedValue({
+      runs: [
+        { id: 'r1', roundIndex: 1, plan: [check] },
+        { id: 'r2', roundIndex: 2, plan: [check] },
+      ],
+      results: [{ ...result, userDecision: 'accepted' }],
+    });
+    mocks.reviewModel.mockResolvedValue(undefined);
+
+    expect((await reviewGoalDelivery(db, 'u1', 't1', 'op2'))?.status).toBe('passed');
+    expect(mocks.predict).not.toHaveBeenCalled();
+  });
+
+  it('does not let a prior approval satisfy a revised requirement', async () => {
+    mocks.run.mockResolvedValue({ id: 'r2', acceptanceId: 'a1' });
+    mocks.acceptance.mockResolvedValue({
+      id: 'a1',
+      requirement: 'Revised delivery',
+      metadata: { requirementUpdatedAt: '2026-12-20T10:00:00Z' },
+    });
+    mocks.rounds.mockResolvedValue({
+      runs: [
+        { id: 'r1', roundIndex: 1, plan: [check], createdAt: new Date('2026-12-20T09:00:00Z') },
+        { id: 'r2', roundIndex: 2, plan: [check], createdAt: new Date('2026-12-20T11:00:00Z') },
+      ],
+      results: [{ ...result, userDecision: 'accepted' }],
+    });
+
+    expect((await reviewGoalDelivery(db, 'u1', 't1', 'op2'))?.status).toBe('rejected');
+  });
+
+  it('requires new evidence when the approved criterion itself changes', async () => {
+    mocks.run.mockResolvedValue({ id: 'r2', acceptanceId: 'a1' });
+    mocks.rounds.mockResolvedValue({
+      runs: [
+        { id: 'r1', roundIndex: 1, plan: [check] },
+        { id: 'r2', roundIndex: 2, plan: [{ ...check, description: 'A new pass condition' }] },
+      ],
+      results: [{ ...result, userDecision: 'accepted' }],
+    });
+
+    expect((await reviewGoalDelivery(db, 'u1', 't1', 'op2'))?.status).toBe('rejected');
+    expect(mocks.predict).not.toHaveBeenCalled();
   });
 
   it('holds on a reviewer error instead of approving or requesting a product fix', async () => {

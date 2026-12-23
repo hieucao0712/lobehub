@@ -150,6 +150,7 @@ export const UpdateGoalConfigRequestSchema = z
     model: ModelConfigSchema.nullable().optional(),
     /** Rewrites the "what counts as done" text every task's context reads. */
     requirement: z.string().min(1).optional(),
+    criteriaIds: z.array(z.string().min(1)).optional(),
     /** Route the goal's Tasks to a dedicated executor; `agentId: null` hands them back. */
     taskAgent: z
       .object({
@@ -164,6 +165,9 @@ export const UpdateGoalConfigRequestSchema = z
   .strict()
   .refine((value) => Object.values(value).some((part) => part !== undefined), {
     message: 'Provide at least one configuration field',
+  })
+  .refine((value) => value.criteriaIds === undefined || value.requirement !== undefined, {
+    message: 'criteriaIds must accompany an explicit requirement edit',
   });
 export type UpdateGoalConfigRequest = z.infer<typeof UpdateGoalConfigRequestSchema>;
 

@@ -266,10 +266,22 @@ export const configurationRouter = router({
       }
     }),
   updateRequirement: goalWriteProcedure
-    .input(idInput.extend({ requirement: z.string().min(1) }))
-    .mutation(async ({ ctx, input: { id, requirement } }) => {
+    .input(
+      idInput.extend({
+        requirement: z.string().min(1),
+        criteriaIds: z.array(z.string()).optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input: { id, requirement, criteriaIds } }) => {
       try {
-        return { data: await ctx.goalService.updateRequirement(id, requirement), success: true };
+        const data =
+          criteriaIds === undefined
+            ? await ctx.goalService.updateRequirement(id, requirement)
+            : await ctx.goalService.updateRequirement(id, requirement, criteriaIds);
+        return {
+          data,
+          success: true,
+        };
       } catch (error) {
         mapGoalError(error, 'updateRequirement');
       }

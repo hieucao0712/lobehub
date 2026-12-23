@@ -234,7 +234,17 @@ export const HOLISTIC_CHECK_TITLE = 'Task delivery acceptance';
  * the check is the test suite itself.
  */
 export const isProgrammaticTestCheck = (...fields: (string | null | undefined)[]): boolean => {
-  const text = fields.filter(Boolean).join(' \n ');
+  // A prohibition on running a gate is not an instruction to run that gate.
+  // Keep later positive clauses so a mixed method cannot hide a real gate.
+  const text = fields
+    .filter(Boolean)
+    .map((field) =>
+      field!.replace(
+        /\b(?:(?:do not|don't|never|no need to)\s+(?:re-?run|run|execute)|no\s+re-?run(?:ning)?(?:\s+of)?)\b[^.!?;\n]*?(?=[.!?;\n]|,\s*(?:(?:then|but)\s+)?(?:run|execute)\b|$)/gi,
+        '',
+      ),
+    )
+    .join(' \n ');
   if (!text.trim()) return false;
   return PROGRAMMATIC_TEST_PATTERNS.some((pattern) => pattern.test(text));
 };

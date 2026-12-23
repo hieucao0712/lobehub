@@ -173,7 +173,10 @@ export class GoalRestService extends BaseService {
     const reassignedTaskIds = new Set<string>();
     await this.db.transaction(async (tx) => {
       const service = new GoalService(tx, this.userId, this.workspaceId);
-      if (input.requirement) await service.updateRequirement(id, input.requirement);
+      if (input.requirement) {
+        if (input.criteriaIds === undefined) await service.updateRequirement(id, input.requirement);
+        else await service.updateRequirement(id, input.requirement, input.criteriaIds);
+      }
       if (input.budget) await service.setBudget(id, input.budget);
       if (input.agent) {
         const { reassignedTaskIds: moved } = await service.setAgent(id, input.agent.agentId, {
@@ -210,7 +213,11 @@ export class GoalRestService extends BaseService {
 
   /** Update the acceptance requirement and/or the budget; the subset `PATCH /goals/{id}/config` extends. */
   async updateGoal(id: string, input: UpdateGoalRequest) {
-    await this.applyConfig(id, { budget: input.budget, requirement: input.requirement });
+    await this.applyConfig(id, {
+      budget: input.budget,
+      requirement: input.requirement,
+      ...(input.criteriaIds === undefined ? {} : { criteriaIds: input.criteriaIds }),
+    });
     return this.goalService.graph(id);
   }
 

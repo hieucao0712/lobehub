@@ -103,6 +103,8 @@ export interface GoalMetricCriterion {
 export const MAX_GOAL_METRIC_CRITERIA = 20;
 
 export interface GoalAcceptancePolicy {
+  /** Explicit requirement or criterion revisions invalidate a previous recovery diagnosis. */
+  contractUpdatedAt?: string;
   criteriaIds?: string[];
   /**
    * Measured clauses that gate acceptance. Every one must hold before the

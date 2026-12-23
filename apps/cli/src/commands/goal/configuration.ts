@@ -80,26 +80,33 @@ export const registerGoalConfigurationCommands = (goal: Command) => {
       "Replace the goal's requirement — the acceptance bar its tasks and terminal review read",
     )
     .option('-r, --requirement <text>', 'New requirement text')
+    .option('--criteria <ids...>', 'Explicitly reviewed criterion IDs for the new requirement')
     .option(
       '-f, --file <path>',
       'Read the requirement from a file — use this for the long, multi-line document the goal page holds',
     )
-    .action(async (id: string, options: { file?: string; requirement?: string }) => {
-      // These are alternatives, not a precedence order: a caller that passed both
-      // meant one of them, and silently picking one would rewrite the goal's
-      // acceptance bar on a guess.
-      if (options.file && options.requirement !== undefined) {
-        throw new Error('Pass either --requirement <text> or --file <path>, not both');
-      }
-      const requirement = (
-        options.file ? await readFile(options.file, 'utf8') : (options.requirement ?? '')
-      ).trim();
-      if (!requirement) {
-        throw new Error('Provide the requirement with --requirement <text> or --file <path>');
-      }
-      const result = await (
-        await getTrpcClient()
-      ).goal.updateRequirement.mutate({ id, requirement });
-      log.info(`Updated the requirement of goal ${result.data.id}`);
-    });
+    .action(
+      async (id: string, options: { criteria?: string[]; file?: string; requirement?: string }) => {
+        // These are alternatives, not a precedence order: a caller that passed both
+        // meant one of them, and silently picking one would rewrite the goal's
+        // acceptance bar on a guess.
+        if (options.file && options.requirement !== undefined) {
+          throw new Error('Pass either --requirement <text> or --file <path>, not both');
+        }
+        const requirement = (
+          options.file ? await readFile(options.file, 'utf8') : (options.requirement ?? '')
+        ).trim();
+        if (!requirement) {
+          throw new Error('Provide the requirement with --requirement <text> or --file <path>');
+        }
+        const result = await (
+          await getTrpcClient()
+        ).goal.updateRequirement.mutate({
+          id,
+          requirement,
+          ...(options.criteria ? { criteriaIds: options.criteria } : {}),
+        });
+        log.info(`Updated the requirement of goal ${result.data.id}`);
+      },
+    );
 };

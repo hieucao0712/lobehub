@@ -2389,7 +2389,7 @@ describe('takeover ordering', () => {
     await service().tick(graph.goal.id);
 
     const state = (await model().findById(graph.goal.id))!.config!.managerState!;
-    expect(state.problem).toBe(`${created.taskId}::Task attempt budget was exhausted`);
+    expect(state.problem).toContain(`${created.taskId}::Task attempt budget was exhausted`);
     const turn = await ops().findByTopicSourceMessage(
       state.topicId,
       `msg_goal_manager_${state.token}`,
@@ -2523,7 +2523,7 @@ describe('takeover submissions', () => {
     // A different Goal and task reaching the same wording must not be read as the
     // problem that was already answered.
     const second = await stuckGoal('Second research');
-    expect(second.state.problem).toBe(`${second.taskId}::Task attempt budget was exhausted`);
+    expect(second.state.problem).toContain(`${second.taskId}::Task attempt budget was exhausted`);
     expect(second.state.problem).not.toBe(first.state.problem);
   });
 

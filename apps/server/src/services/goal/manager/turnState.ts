@@ -83,34 +83,7 @@ export const managerSnapshot = (input: GoalGraphSnapshot) => {
     .digest('hex');
 };
 
-/** A takeover problem is identified by the task it blocked, not by its wording
- *  alone: "Task attempt budget was exhausted" is the same sentence for every task
- *  that reaches it, so a reason-only key makes the second task inherit the first
- *  one's answer. */
-/** A problem the coordinator hands to the main Agent instead of stopping on a person. */
-export interface GoalTakeoverProblem {
-  /** `rollout_release`: a passed batch gate whose next wave the Agent releases or escalates. */
-  kind?: GoalManagerState['problemKind'];
-  reason: string;
-  taskId?: string;
-}
-
-export const problemKey = (problem: GoalTakeoverProblem) =>
-  `${problem.taskId ?? 'goal'}::${problem.reason}`;
-
-/**
- * The problem a settled takeover turn already answered, with the answer.
- *
- * Reading it is how the coordinator tells "nobody has looked at this yet" from
- * "the main Agent looked and this is what it said". Any committed answer counts,
- * not just `escalate`: if the Agent's plan did not unstick the Goal, handing the
- * same problem over again only buys the same plan, so the Gate is the honest next
- * step and the Agent's reasoning rides along on it.
- */
-export const answeredProblem = (state?: GoalManagerState) =>
-  state?.consumed && state.problem && state.submitted
-    ? { ask: state.submitted.ask, key: state.problem, reason: state.submitted.reason }
-    : undefined;
+export { answeredProblem, type GoalTakeoverProblem, problemKey } from './takeoverProblem';
 
 /**
  * The operation that is the current planning turn. A dispatched turn is found

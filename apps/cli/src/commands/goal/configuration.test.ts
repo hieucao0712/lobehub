@@ -100,6 +100,24 @@ describe('goal set-requirement command', () => {
     });
   });
 
+  it('sends the explicitly reviewed criteria together with the changed requirement', async () => {
+    await run(
+      'set-requirement',
+      'goal-1',
+      '-r',
+      'Revised delivery',
+      '--criteria',
+      'criterion-1',
+      'criterion-2',
+    );
+
+    expect(mocks.updateRequirement).toHaveBeenCalledWith({
+      id: 'goal-1',
+      requirement: 'Revised delivery',
+      criteriaIds: ['criterion-1', 'criterion-2'],
+    });
+  });
+
   it('refuses an empty edit rather than blanking the acceptance bar', async () => {
     await expect(run('set-requirement', 'goal-1')).rejects.toThrow('Provide the requirement');
 

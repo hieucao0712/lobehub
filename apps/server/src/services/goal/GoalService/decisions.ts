@@ -435,7 +435,7 @@ export const gateOrTakeOver = async (
   // said: the person answering should see the Agent's reasoning, not just the
   // coordinator's own reason for stopping.
   const answered = answeredProblem(graph.goal.config?.managerState);
-  const own = answered?.key === problemKey({ reason, taskId }) ? answered : undefined;
+  const own = answered?.key === problemKey({ reason, taskId }, graph) ? answered : undefined;
   // An Agent that asked a real question gets it asked as written, with its
   // own answers as the buttons; its diagnosis is what the gate stands on.
   if (own?.ask)

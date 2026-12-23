@@ -14,7 +14,6 @@ import type { LobeChatDatabase } from '@/database/type';
 
 import {
   compareMetric,
-  GOAL_ACCEPTANCE_TASK_TITLE,
   MEASURED_ACCEPTANCE_PAUSE_REASON,
   needsMetricCriteria,
 } from '../decideNextMove';
@@ -280,43 +279,7 @@ export const metricState = async (ctx: GoalServiceContext, goalId: string) => {
   };
 };
 
-export const setAcceptanceCriteria = async (
-  ctx: GoalServiceContext,
-  goalId: string,
-  criteriaIds: string[],
-) => {
-  const goal = await ctx.goalModel.findById(goalId);
-  if (!goal) throw new TRPCError({ code: 'NOT_FOUND', message: 'Goal not found' });
-  await ctx.goalModel.update(goalId, {
-    config: { ...goal.config, acceptance: { ...goal.config?.acceptance, criteriaIds } },
-  });
-
-  // A terminal Goal-acceptance Task may already be dispatched — its
-  // Acceptance row snapshotted the previous id list. Rebind it too, or the
-  // page would present the new criteria as gates while the verifier keeps
-  // materializing plans from the stale list. A verify round already
-  // materialized for an in-flight run stays as-is (rounds are immutable
-  // snapshots); every later run instantiates from the updated config.
-  const graph = await ctx.graphModel.getGraph(goalId);
-  const terminalTaskId = graph?.nodes.find(
-    (node) => node.kind === 'task' && node.title === GOAL_ACCEPTANCE_TASK_TITLE && node.taskId,
-  )?.taskId;
-  if (!terminalTaskId) return;
-
-  const acceptance = await ctx.acceptanceService.acceptanceModel.findBySubject(
-    'task',
-    terminalTaskId,
-  );
-  if (!acceptance || acceptance.status === 'accepted') return;
-  await ctx.acceptanceService.acceptanceModel.update(acceptance.id, {
-    config: {
-      ...acceptance.config,
-      ...(criteriaIds.length > 0
-        ? { verifyCriteriaIds: criteriaIds }
-        : { verifyCriteriaIds: undefined }),
-    },
-  });
-};
+export { setAcceptanceCriteria } from './requirement';
 
 /**
  * What the goal has spent against what it is allowed to spend.
